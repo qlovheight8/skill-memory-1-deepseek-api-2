@@ -3,11 +3,11 @@ from typing import Protocol
 from app.llm.schemas import ChatMessage, ChatResult
 
 
-class LLMConfigurationError(RuntimeError):
+class LLMProviderError(RuntimeError):
     pass
 
 
-class LLMProviderError(RuntimeError):
+class LLMConfigurationError(LLMProviderError):
     pass
 
 
@@ -15,4 +15,3 @@ class LLMGateway(Protocol):
     async def chat(self, messages: list[ChatMessage]) -> ChatResult:
         """Generate a chat response."""
         ...
-

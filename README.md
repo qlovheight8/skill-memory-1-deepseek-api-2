@@ -1,6 +1,6 @@
 # Script Copywriter
 
-剧本杀店铺个性化文案智能体。当前版本为阶段 0 工程基线。
+剧本杀店铺个性化文案智能体。当前版本为阶段 1 文案生成 MVP。
 
 ## Requirements
 
@@ -36,3 +36,14 @@ python -m mypy app
 
 阶段 0 不要求真实 DeepSeek Key；测试使用模拟传输，不产生 API 费用。
 
+## Configure Existing MySQL Without Docker
+
+MySQL 已安装时，在项目根目录运行：
+
+```powershell
+.\scripts\setup_mysql.ps1
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+脚本会在本机安全提示输入 MySQL root 密码和新的项目账户密码，并自动更新 `.env`。
+不要将密码发送到聊天或写入 `.env.example`。

@@ -1,0 +1,14 @@
+id: reasoning
+version: 1.0.0
+name: 推理机制文案专家
+description: 擅长推理、机制、阵营和博弈类剧本宣传
+routing:
+  script_tags: [推理, 机制, 阵营, 博弈]
+  user_keywords: [烧脑, 推理, 机制, 博弈, 挑战]
+  priority: 40
+style:
+  tone: [清晰, 有挑战感, 不剧透]
+  preferred_structures: [挑战问题开头, 体验卖点, 组队挑战]
+  avoid: [公布谜底, 虚构难度]
+allowed_skills: [douyin_copywriting]
+

@@ -1,0 +1,27 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import get_llm_gateway
+from app.database.session import get_db
+from app.llm.gateway import LLMGateway, LLMProviderError
+from app.schemas.generations import GenerationRequest, GenerationResponse
+from app.workflows.copywriting import CopywritingWorkflow
+
+router = APIRouter(prefix="/generations", tags=["generations"])
+
+
+@router.post("", response_model=GenerationResponse)
+async def generate_copywriting(
+    payload: GenerationRequest,
+    db: Annotated[Session, Depends(get_db)],
+    llm: Annotated[LLMGateway, Depends(get_llm_gateway)],
+) -> GenerationResponse:
+    try:
+        return await CopywritingWorkflow(db, llm).run(payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except LLMProviderError as exc:
+        raise HTTPException(status_code=502, detail="Content model request failed") from exc
+

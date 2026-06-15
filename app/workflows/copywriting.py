@@ -1,0 +1,111 @@
+from sqlalchemy.orm import Session
+
+from app.agents.reviewer import ReviewerAgent
+from app.agents.writer import WriterAgent
+from app.database.repositories.generations import GenerationRepository
+from app.database.repositories.scripts import ScriptRepository
+from app.experts.router import select_expert
+from app.llm.gateway import LLMGateway
+from app.schemas.generations import (
+    GeneratedVariant,
+    GenerationRequest,
+    GenerationResponse,
+    SelectedExpert,
+)
+from app.skills.loader import load_skill
+
+
+class CopywritingWorkflow:
+    def __init__(self, session: Session, llm: LLMGateway) -> None:
+        self._session = session
+        self._scripts = ScriptRepository(session)
+        self._generations = GenerationRepository(session)
+        self._writer = WriterAgent(llm)
+        self._reviewer = ReviewerAgent()
+
+    async def run(self, request: GenerationRequest) -> GenerationResponse:
+        script = self._scripts.get_by_name(request.script_name)
+        if not script:
+            raise ValueError(f"Script not found: {request.script_name}")
+
+        selection = select_expert(script.tags, request.user_instruction, request.expert_id)
+        skill_name = "douyin_copywriting"
+        if skill_name not in selection.expert.allowed_skills:
+            raise ValueError(f"Expert does not allow skill: {skill_name}")
+        skill = load_skill(skill_name)
+        public_materials = [
+            item.content for item in self._scripts.materials(script.id, spoiler_level="public")
+        ]
+        spoiler_materials = [
+            item.content for item in self._scripts.materials(script.id, spoiler_level="spoiler")
+        ]
+        trace: dict[str, object] = {
+            "expert_id": selection.expert.id,
+            "expert_version": selection.expert.version,
+            "skill": skill_name,
+            "skill_version": "1.0.0",
+            "public_material_ids": [
+                item.id for item in self._scripts.materials(script.id, spoiler_level="public")
+            ],
+        }
+        task = self._generations.create_task(
+            script_id=script.id,
+            platform=request.platform,
+            user_instruction=request.user_instruction,
+            expert_id=selection.expert.id,
+            expert_version=selection.expert.version,
+            trace=trace,
+        )
+        try:
+            drafts = await self._writer.generate(
+                script_name=script.name,
+                summary=script.summary,
+                public_materials=public_materials,
+                expert=selection.expert,
+                skill=skill,
+                instruction=request.user_instruction,
+                variant_count=request.variant_count,
+            )
+            variants: list[GeneratedVariant] = []
+            warnings: list[str] = []
+            for index, draft in enumerate(drafts, start=1):
+                review = self._reviewer.review(draft, spoiler_materials)
+                issues = [issue.model_dump() for issue in review.issues]
+                item = self._generations.add_content(
+                    task.id,
+                    index,
+                    draft,
+                    "passed" if review.passed else "blocked",
+                    issues,
+                )
+                if not review.passed:
+                    warnings.append(f"候选版本 {index} 未通过审核")
+                variants.append(
+                    GeneratedVariant(
+                        id=item.id,
+                        content=item.content,
+                        review_status=item.review_status,
+                        review_issues=item.review_issues,
+                    )
+                )
+            self._generations.complete(task)
+        except Exception as exc:
+            self._session.rollback()
+            persisted_task = self._session.get(type(task), task.id)
+            if persisted_task:
+                self._generations.fail(persisted_task, type(exc).__name__)
+            raise
+
+        return GenerationResponse(
+            task_id=task.id,
+            status=task.status,
+            selected_expert=SelectedExpert(
+                id=selection.expert.id,
+                version=selection.expert.version,
+                reason=selection.reason,
+            ),
+            variants=variants,
+            warnings=warnings,
+            trace=trace,
+        )
+

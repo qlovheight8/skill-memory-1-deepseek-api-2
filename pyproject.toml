@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "script-copywriter"
-version = "0.0.1"
+version = "0.1.0"
 description = "Personalized copywriting agent for murder mystery stores"
 requires-python = ">=3.12"
 dependencies = [
@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "pydantic-settings>=2.7,<3",
     "pymysql>=1.1,<2",
+    "pyyaml>=6.0,<7",
     "sqlalchemy>=2.0,<3",
     "uvicorn[standard]>=0.34,<1",
 ]
@@ -23,6 +24,7 @@ dev = [
     "pytest>=8.3,<9",
     "pytest-cov>=6,<7",
     "ruff>=0.9,<1",
+    "types-PyYAML>=6.0,<7",
 ]
 
 [tool.setuptools.packages.find]
@@ -43,4 +45,3 @@ select = ["E", "F", "I", "B", "UP"]
 python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
-
