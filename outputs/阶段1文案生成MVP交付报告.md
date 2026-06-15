@@ -63,17 +63,19 @@ MySQL 8 已安装并运行：
 
 ### DeepSeek
 
-API Key 已正确放入 `.env`，请求能够到达 DeepSeek 官方接口。当前响应为：
+API Key 已正确放入 `.env`，真实接口与文案工作流均已验证通过：
 
 ```text
-HTTP 402 Payment Required
+最小连通测试：成功
+模型返回：deepseek-v4-flash
+真实生成：3 个候选版本
+专家路由：emotion
+审核状态：3 个 passed
+剧透泄露：false
+MySQL 保存：任务与 3 条候选内容均成功
 ```
 
-需要为 DeepSeek 账户充值后才能完成真实文案生成验收。模拟模型回归测试已全部通过。
-
 ## 人工验收
-
-为 DeepSeek 账户充值后：
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.api.main:app --reload
@@ -92,7 +94,7 @@ HTTP 402 Payment Required
 - 阶段 1 只支持抖音 Skill。
 - 防剧透当前使用确定性规则，后续阶段会增强语义审核。
 - 尚未实现案例投喂、品牌主编和长期 Memory。
-- DeepSeek 余额不足时真实生成接口返回 502，不会伪造成功结果。
+- DeepSeek 余额不足或外部服务异常时，生成接口返回错误且不会伪造成功结果。
 
 ## 数据库回滚
 

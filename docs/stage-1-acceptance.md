@@ -29,7 +29,9 @@
 
 ## External Integration Status
 
-- DeepSeek request reaches the official API but currently returns HTTP 402. Add account balance
-  before manual generation acceptance.
+- DeepSeek real API request passed and returned the requested response.
+- Real copywriting workflow generated three variants through DeepSeek.
 - MySQL 8 project database and user are configured. Real MySQL connection and migrations through
   revision `0002` passed, including downgrade to `0001` and re-upgrade to `0002`.
+- Real generation task and three generated contents were saved to MySQL.
+- The spoiler-only acceptance marker did not enter generated content.

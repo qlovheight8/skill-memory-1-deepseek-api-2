@@ -8,6 +8,7 @@
 - Added writer and basic spoiler/content review agents.
 - Added generation trace records and human feedback storage.
 - Added stage 1 API routes, database migration, and regression tests.
+- Verified real DeepSeek generation and MySQL persistence.
 
 ## v0.0.1 - Stage 0 Engineering Baseline
 
