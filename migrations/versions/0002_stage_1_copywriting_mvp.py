@@ -99,13 +99,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index(op.f("ix_content_feedback_generated_content_id"), table_name="content_feedback")
     op.drop_table("content_feedback")
-    op.drop_index(op.f("ix_generated_contents_task_id"), table_name="generated_contents")
     op.drop_table("generated_contents")
-    op.drop_index(op.f("ix_generation_tasks_script_id"), table_name="generation_tasks")
     op.drop_table("generation_tasks")
-    op.drop_index(op.f("ix_script_materials_script_id"), table_name="script_materials")
     op.drop_table("script_materials")
-    op.drop_index(op.f("ix_scripts_name"), table_name="scripts")
     op.drop_table("scripts")

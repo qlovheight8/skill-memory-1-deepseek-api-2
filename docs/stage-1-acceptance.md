@@ -31,6 +31,5 @@
 
 - DeepSeek request reaches the official API but currently returns HTTP 402. Add account balance
   before manual generation acceptance.
-- MySQL 8 is installed and running, but the project database/user cannot be created until MySQL
-  root credentials are provided.
-
+- MySQL 8 project database and user are configured. Real MySQL connection and migrations through
+  revision `0002` passed, including downgrade to `0001` and re-upgrade to `0002`.

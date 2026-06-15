@@ -50,14 +50,16 @@ MySQL 8 已安装并运行：
 端口：3306
 ```
 
-创建项目数据库需要 MySQL root 密码。请在项目根目录运行：
+项目数据库与专用账户已经通过安全提示完成配置。已验证：
 
-```powershell
-.\scripts\setup_mysql.ps1
-.\.venv\Scripts\python.exe -m alembic upgrade head
+```text
+数据库驱动：mysql+pymysql
+真实连接：成功
+迁移版本：0002 (head)
+真实迁移回滚：0002 → 0001 → 0002 成功
 ```
 
-脚本会安全提示输入 root 密码和新的 `script_user` 密码，并自动更新 `.env`。
+以后需要重新配置时，可运行 `.\scripts\setup_mysql.ps1`。
 
 ### DeepSeek
 
@@ -71,7 +73,7 @@ HTTP 402 Payment Required
 
 ## 人工验收
 
-充值并完成 MySQL 初始化后：
+为 DeepSeek 账户充值后：
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.api.main:app --reload
@@ -99,4 +101,3 @@ HTTP 402 Payment Required
 ```
 
 该操作会删除阶段 1 业务表。正式环境执行前必须备份。
-
