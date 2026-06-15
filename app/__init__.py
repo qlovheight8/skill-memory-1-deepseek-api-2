@@ -1,0 +1,2 @@
+"""Script copywriter application."""
+
