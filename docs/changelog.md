@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0.0 - Final Hardened MVP Release
+
+- Added optional `X-API-Key` protection for business and admin APIs.
+- Made production mode fail closed when API key protection is required but not configured.
+- Kept health endpoints public for deployment liveness and readiness checks.
+- Updated final acceptance to work with configured API keys.
+- Added security coverage for local development, configured API keys, and production fail-closed
+  behavior.
+
 ## v0.5.0 - Delivery Operations Package
 
 - Added Windows one-command startup script with optional migration and reload flags.

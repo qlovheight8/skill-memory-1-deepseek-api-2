@@ -34,6 +34,7 @@ Expected:
 - Backup script writes a timestamped `.sql` file under `backups/`.
 - Restore script refuses to run unless `-Force` is provided.
 - Final acceptance prints JSON with `"passed": true`.
+- Final release version is `1.0.0`.
 
 ## Optional Live External Check
 

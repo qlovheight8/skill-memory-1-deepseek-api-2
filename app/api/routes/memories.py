@@ -3,11 +3,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
+from app.api.security import require_api_key
 from app.database.repositories.growth import GrowthRepository
 from app.database.session import get_db
 from app.schemas.memories import MemoryResponse, MemoryStatus, MemoryStatusResponse
 
-router = APIRouter(prefix="/memories", tags=["memories"])
+router = APIRouter(prefix="/memories", tags=["memories"], dependencies=[Depends(require_api_key)])
 
 
 @router.get("", response_model=list[MemoryResponse])

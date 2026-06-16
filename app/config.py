@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     app_name: str = "script-copywriter"
     app_env: str = "development"
     app_debug: bool = False
+    app_api_key: str | None = Field(default=None, repr=False)
+    require_api_key: bool = False
     log_level: str = "INFO"
 
     database_url: str = "sqlite:///./script_copywriter.db"

@@ -3,13 +3,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.security import require_api_key
 from app.database.repositories.generations import GenerationRepository
 from app.database.repositories.growth import GrowthRepository
 from app.database.session import get_db
 from app.schemas.feedback import FeedbackCreate, FeedbackResponse
 from app.services.feedback_analyzer import FeedbackAnalyzer
 
-router = APIRouter(prefix="/generated-contents", tags=["feedback"])
+router = APIRouter(
+    prefix="/generated-contents",
+    tags=["feedback"],
+    dependencies=[Depends(require_api_key)],
+)
 
 
 @router.post(

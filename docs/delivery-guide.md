@@ -17,10 +17,15 @@ Copy `.env.example` to `.env`, then fill these values:
 
 ```dotenv
 DATABASE_URL=mysql+pymysql://script_user:your-password@127.0.0.1:3306/script_copywriter?charset=utf8mb4
+APP_API_KEY=your-local-or-production-api-key
 DEEPSEEK_API_KEY=your-deepseek-key
 WEB_SEARCH_PROVIDER=baidu_qianfan
 BAIDU_QIANFAN_BEARER_TOKEN=your-baidu-qianfan-token
 ```
+
+For local personal use, `APP_API_KEY` may stay empty. Before exposing the service to a LAN, public
+network, or production environment, set a strong `APP_API_KEY` and send it as `X-API-Key` when
+calling business APIs. Health endpoints remain public for deployment checks.
 
 Never commit `.env`. It contains real credentials and is ignored by Git.
 
@@ -106,7 +111,7 @@ Before handing off a version:
 .\.venv\Scripts\python.exe -m alembic current
 ```
 
-Expected current migration for `v0.5.0`: `0005 (head)`.
+Expected current migration for `v1.0.0`: `0005 (head)`.
 
 ## 10. Operational Notes
 
@@ -114,3 +119,4 @@ Expected current migration for `v0.5.0`: `0005 (head)`.
 - Feedback creates style signals, which help track whether experts are improving.
 - Search results from Baidu Qianfan are stored and traced when generation uses web search.
 - Rotate any API key that was pasted into chat or shared outside the machine.
+- Use `APP_API_KEY` before exposing the service outside your own computer.

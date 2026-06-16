@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
+from app.api.security import require_api_key
 from app.database.models.generation import (
     ContentFeedback,
     GeneratedContent,
@@ -32,7 +33,7 @@ from app.schemas.admin import (
 )
 from app.version import __version__
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_api_key)])
 
 
 @router.get("/dashboard", response_model=AdminDashboardResponse)

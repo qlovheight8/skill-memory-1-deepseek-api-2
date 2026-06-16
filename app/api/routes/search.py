@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_web_search_provider
+from app.api.security import require_api_key
 from app.database.repositories.retrieval import RetrievalRepository
 from app.database.session import get_db
 from app.schemas.search import (
@@ -17,7 +18,7 @@ from app.services.retrieval_service import LocalSemanticRetriever
 from app.services.search_service import SearchService
 from app.tools.web_search import WebSearchProvider
 
-router = APIRouter(prefix="/search", tags=["search"])
+router = APIRouter(prefix="/search", tags=["search"], dependencies=[Depends(require_api_key)])
 
 
 @router.post("/query", response_model=list[SearchResultResponse])

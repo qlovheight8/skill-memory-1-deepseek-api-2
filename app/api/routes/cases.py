@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.security import require_api_key
 from app.database.repositories.growth import GrowthRepository
 from app.database.session import get_db
 from app.schemas.cases import (
@@ -13,7 +14,7 @@ from app.schemas.cases import (
 )
 from app.services.insight_extractor import CaseInsightExtractor
 
-router = APIRouter(prefix="/cases", tags=["cases"])
+router = APIRouter(prefix="/cases", tags=["cases"], dependencies=[Depends(require_api_key)])
 
 
 @router.post("", response_model=CaseResponse, status_code=status.HTTP_201_CREATED)

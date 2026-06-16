@@ -86,13 +86,15 @@ def run_local_checks() -> list[Check]:
     checks.append(Check("required_tables", not missing_tables, {"missing": missing_tables}))
 
     with TestClient(app) as client:
+        headers = _auth_headers(settings)
         live = client.get("/health/live")
         ready = client.get("/health/ready")
-        dashboard = client.get("/api/v1/admin/dashboard")
-        experts = client.get("/api/v1/admin/experts")
+        dashboard = client.get("/api/v1/admin/dashboard", headers=headers)
+        experts = client.get("/api/v1/admin/experts", headers=headers)
         route_preview = client.post(
             "/api/v1/admin/experts/route-preview",
             json={"requested_expert_id": "comedy"},
+            headers=headers,
         )
     checks.append(Check("health_live", live.status_code == 200, live.status_code))
     checks.append(Check("health_ready", ready.status_code == 200, ready.status_code))
@@ -114,7 +116,20 @@ def run_local_checks() -> list[Check]:
             settings.web_search_provider,
         )
     )
+    checks.append(
+        Check(
+            "api_key_protection_ready",
+            bool(settings.app_api_key) or settings.app_env.lower() != "production",
+            "configured" if settings.app_api_key else f"not required in {settings.app_env}",
+        )
+    )
     return checks
+
+
+def _auth_headers(settings: Any) -> dict[str, str]:
+    if not settings.app_api_key:
+        return {}
+    return {"X-API-Key": settings.app_api_key}
 
 
 async def run_external_checks() -> list[Check]:

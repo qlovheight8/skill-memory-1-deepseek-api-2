@@ -3,11 +3,12 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.api.security import require_api_key
 from app.database.repositories.scripts import ScriptRepository
 from app.database.session import get_db
 from app.schemas.scripts import MaterialCreate, MaterialResponse, ScriptCreate, ScriptResponse
 
-router = APIRouter(prefix="/scripts", tags=["scripts"])
+router = APIRouter(prefix="/scripts", tags=["scripts"], dependencies=[Depends(require_api_key)])
 
 
 @router.post("", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
