@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.5.0 - Delivery Operations Package
+
+- Added Windows one-command startup script with optional migration and reload flags.
+- Added MySQL backup and restore scripts that read connection details from `.env`.
+- Added final acceptance script for delivery checks, with optional live external API validation.
+- Added delivery guide and stage 5 acceptance documentation.
+- Ignored local database backup output under `backups/`.
+
 ## v0.4.0 - Operations Feedback Loop
 
 - Added style signal tracking so every good, bad, or neutral content feedback can be tied back to
