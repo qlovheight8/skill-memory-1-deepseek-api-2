@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.1.0 - Minimal Human Testing UI
+
+- Added a lightweight `/ui` browser dashboard for human testing.
+- The UI supports script creation, material feeding, copy generation, feedback submission, memory
+  review, dashboard stats, and expert inspection.
+- The UI automatically sends `X-API-Key` from browser local storage when configured.
+- Added integration coverage to confirm the testing UI is available.
+
 ## v1.0.0 - Final Hardened MVP Release
 
 - Added optional `X-API-Key` protection for business and admin APIs.

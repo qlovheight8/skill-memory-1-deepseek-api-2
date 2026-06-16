@@ -11,6 +11,7 @@ from app.api.routes.health import router as health_router
 from app.api.routes.memories import router as memories_router
 from app.api.routes.scripts import router as scripts_router
 from app.api.routes.search import router as search_router
+from app.api.routes.ui import router as ui_router
 from app.config import get_settings
 from app.observability.logging import configure_logging
 from app.version import __version__
@@ -31,6 +32,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(health_router)
+app.include_router(ui_router)
 app.include_router(admin_router, prefix="/api/v1")
 app.include_router(scripts_router, prefix="/api/v1")
 app.include_router(cases_router, prefix="/api/v1")
