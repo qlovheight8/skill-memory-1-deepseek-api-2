@@ -25,8 +25,10 @@ class Settings(BaseSettings):
     deepseek_timeout_seconds: float = 30.0
     deepseek_max_retries: int = 2
 
+    web_search_provider: str = "disabled"
+    web_search_timeout_seconds: float = 10.0
+
 
 @lru_cache
 def get_settings() -> Settings:
     return Settings()
-

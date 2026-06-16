@@ -62,3 +62,20 @@ class ContentFeedback(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     content_item: Mapped[GeneratedContent] = relationship(back_populates="feedback")
+
+
+class GenerationSource(Base):
+    __tablename__ = "generation_sources"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    task_id: Mapped[int] = mapped_column(
+        ForeignKey("generation_tasks.id"), index=True, nullable=False
+    )
+    source_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    source_id: Mapped[int] = mapped_column(nullable=False)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
+    confidence: Mapped[float | None] = mapped_column(nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )

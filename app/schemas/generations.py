@@ -8,6 +8,7 @@ class GenerationRequest(BaseModel):
     platform: Literal["douyin"] = "douyin"
     user_instruction: str | None = None
     expert_id: str | None = None
+    allow_web_search: bool = False
     variant_count: int = Field(default=3, ge=1, le=5)
 
 

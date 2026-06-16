@@ -1,4 +1,9 @@
-from app.database.models.generation import ContentFeedback, GeneratedContent, GenerationTask
+from app.database.models.generation import (
+    ContentFeedback,
+    GeneratedContent,
+    GenerationSource,
+    GenerationTask,
+)
 from app.database.models.growth import (
     CaseInsight,
     MemoryEvent,
@@ -6,17 +11,21 @@ from app.database.models.growth import (
     MemoryItem,
     WritingCase,
 )
+from app.database.models.retrieval import RetrievalDocument, SearchResult
 from app.database.models.script import Script, ScriptMaterial
 from app.database.models.system_event import SystemEvent
 
 __all__ = [
     "ContentFeedback",
     "GeneratedContent",
+    "GenerationSource",
     "GenerationTask",
     "CaseInsight",
     "MemoryEvent",
     "MemoryEvidence",
     "MemoryItem",
+    "RetrievalDocument",
+    "SearchResult",
     "Script",
     "ScriptMaterial",
     "SystemEvent",

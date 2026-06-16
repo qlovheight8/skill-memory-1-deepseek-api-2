@@ -4,6 +4,7 @@ from app.agents.reviewer import ReviewerAgent
 from app.agents.writer import WriterAgent
 from app.database.repositories.generations import GenerationRepository
 from app.database.repositories.growth import GrowthRepository
+from app.database.repositories.retrieval import RetrievalRepository
 from app.database.repositories.scripts import ScriptRepository
 from app.experts.router import select_expert
 from app.llm.gateway import LLMGateway
@@ -13,17 +14,26 @@ from app.schemas.generations import (
     GenerationResponse,
     SelectedExpert,
 )
+from app.services.search_service import SearchService
 from app.skills.loader import load_skill
+from app.tools.web_search import DisabledSearchProvider, WebSearchProvider
 
 
 class CopywritingWorkflow:
-    def __init__(self, session: Session, llm: LLMGateway) -> None:
+    def __init__(
+        self,
+        session: Session,
+        llm: LLMGateway,
+        search_provider: WebSearchProvider | None = None,
+    ) -> None:
         self._session = session
         self._scripts = ScriptRepository(session)
         self._generations = GenerationRepository(session)
         self._growth = GrowthRepository(session)
+        self._retrieval = RetrievalRepository(session)
         self._writer = WriterAgent(llm)
         self._reviewer = ReviewerAgent()
+        self._search_provider = search_provider or DisabledSearchProvider()
 
     async def run(self, request: GenerationRequest) -> GenerationResponse:
         script = self._scripts.get_by_name(request.script_name)
@@ -38,6 +48,25 @@ class CopywritingWorkflow:
         public_materials = [
             item.content for item in self._scripts.materials(script.id, spoiler_level="public")
         ]
+        search_results = []
+        warnings: list[str] = []
+        if not public_materials and request.allow_web_search:
+            search_results = SearchService(self._session, self._search_provider).search(
+                script.name,
+                max_results=3,
+                persist=True,
+            )
+            public_materials.extend(
+                [
+                    f"未验证联网资料：{item.title}。{item.snippet}"
+                    for item in search_results
+                    if item.conflict_status == "none"
+                ]
+            )
+            if not search_results:
+                warnings.append("允许联网搜索，但当前搜索提供方未返回资料")
+            if any(item.conflict_status != "none" for item in search_results):
+                warnings.append("联网资料存在潜在冲突，已从写作上下文排除")
         spoiler_materials = [
             item.content for item in self._scripts.materials(script.id, spoiler_level="spoiler")
         ]
@@ -49,6 +78,7 @@ class CopywritingWorkflow:
             "skill": skill_name,
             "skill_version": "1.0.0",
             "memory_ids": [item.id for item in active_memories],
+            "search_result_ids": [item.id for item in search_results],
             "public_material_ids": [
                 item.id for item in self._scripts.materials(script.id, spoiler_level="public")
             ],
@@ -61,6 +91,15 @@ class CopywritingWorkflow:
             expert_version=selection.expert.version,
             trace=trace,
         )
+        for result in search_results:
+            self._retrieval.add_generation_source(
+                task_id=task.id,
+                source_type="search_result",
+                source_id=result.id,
+                title=result.title,
+                url=result.url,
+                confidence=result.confidence,
+            )
         try:
             drafts = await self._writer.generate(
                 script_name=script.name,
@@ -73,7 +112,6 @@ class CopywritingWorkflow:
                 variant_count=request.variant_count,
             )
             variants: list[GeneratedVariant] = []
-            warnings: list[str] = []
             for index, draft in enumerate(drafts, start=1):
                 review = self._reviewer.review(draft, spoiler_materials)
                 issues = [issue.model_dump() for issue in review.issues]

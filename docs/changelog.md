@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.3.0 - Stage 3 Search and Retrieval
+
+- Added configurable web search provider interface.
+- Added persisted search results with source URL, confidence, verification, and conflict status.
+- Added generation source tracing for search results used during copywriting.
+- Added local semantic retrieval document index as the no-Docker fallback for Qdrant.
+- Added search and similarity API routes.
+- Added generation workflow search behavior when local public material is missing and search is allowed.
+- Verified stage 3 migrations on real MySQL with downgrade and re-upgrade.
+
 ## v0.2.0 - Stage 2 Case Feeding and Controlled Growth
 
 - Added writing case ingestion APIs.
