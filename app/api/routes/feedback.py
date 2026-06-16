@@ -4,8 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database.repositories.generations import GenerationRepository
+from app.database.repositories.growth import GrowthRepository
 from app.database.session import get_db
 from app.schemas.feedback import FeedbackCreate, FeedbackResponse
+from app.services.feedback_analyzer import FeedbackAnalyzer
 
 router = APIRouter(prefix="/generated-contents", tags=["feedback"])
 
@@ -21,7 +23,24 @@ def create_feedback(
     db: Annotated[Session, Depends(get_db)],
 ) -> FeedbackResponse:
     repository = GenerationRepository(db)
-    if not repository.get_content(content_id):
+    content = repository.get_content(content_id)
+    if not content:
         raise HTTPException(status_code=404, detail="Generated content not found")
-    return FeedbackResponse.model_validate(repository.add_feedback(content_id, payload))
-
+    feedback = repository.add_feedback(content_id, payload)
+    preference = FeedbackAnalyzer().analyze(
+        original_content=content.content,
+        edited_content=payload.edited_content,
+        rating=payload.rating,
+        reason_tags=payload.reason_tags,
+    )
+    if preference:
+        GrowthRepository(db).create_memory(
+            memory_type="store_preference",
+            content=preference.content,
+            confidence=preference.confidence,
+            metadata_json=preference.metadata,
+            evidence_type="feedback_diff",
+            evidence_id=feedback.id,
+            note="从用户修改前后差异提取的候选偏好，单次反馈不会自动启用",
+        )
+    return FeedbackResponse.model_validate(feedback)

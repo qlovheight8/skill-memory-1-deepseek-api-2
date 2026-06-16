@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from app.agents.reviewer import ReviewerAgent
 from app.agents.writer import WriterAgent
 from app.database.repositories.generations import GenerationRepository
+from app.database.repositories.growth import GrowthRepository
 from app.database.repositories.scripts import ScriptRepository
 from app.experts.router import select_expert
 from app.llm.gateway import LLMGateway
@@ -20,6 +21,7 @@ class CopywritingWorkflow:
         self._session = session
         self._scripts = ScriptRepository(session)
         self._generations = GenerationRepository(session)
+        self._growth = GrowthRepository(session)
         self._writer = WriterAgent(llm)
         self._reviewer = ReviewerAgent()
 
@@ -39,11 +41,14 @@ class CopywritingWorkflow:
         spoiler_materials = [
             item.content for item in self._scripts.materials(script.id, spoiler_level="spoiler")
         ]
+        active_memories = self._growth.active_memories()
+        active_memory_texts = [item.content for item in active_memories]
         trace: dict[str, object] = {
             "expert_id": selection.expert.id,
             "expert_version": selection.expert.version,
             "skill": skill_name,
             "skill_version": "1.0.0",
+            "memory_ids": [item.id for item in active_memories],
             "public_material_ids": [
                 item.id for item in self._scripts.materials(script.id, spoiler_level="public")
             ],
@@ -63,6 +68,7 @@ class CopywritingWorkflow:
                 public_materials=public_materials,
                 expert=selection.expert,
                 skill=skill,
+                active_memories=active_memory_texts,
                 instruction=request.user_instruction,
                 variant_count=request.variant_count,
             )
@@ -108,4 +114,3 @@ class CopywritingWorkflow:
             warnings=warnings,
             trace=trace,
         )
-

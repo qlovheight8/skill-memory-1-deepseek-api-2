@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.2.0 - Stage 2 Case Feeding and Controlled Growth
+
+- Added writing case ingestion APIs.
+- Added deterministic case insight extraction.
+- Added candidate Memory generation with evidence records.
+- Added Memory approval, rejection, disable, and listing APIs.
+- Added active Memory retrieval into the copywriting workflow.
+- Added feedback edit-difference analysis that creates candidate store preference Memory.
+- Verified stage 2 migrations on real MySQL with downgrade and re-upgrade.
+
 ## v0.1.0 - Stage 1 Copywriting MVP
 
 - Added script and spoiler-classified material management.

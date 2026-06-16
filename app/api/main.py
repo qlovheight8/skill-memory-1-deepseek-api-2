@@ -3,9 +3,11 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.routes.cases import router as cases_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.generations import router as generations_router
 from app.api.routes.health import router as health_router
+from app.api.routes.memories import router as memories_router
 from app.api.routes.scripts import router as scripts_router
 from app.config import get_settings
 from app.observability.logging import configure_logging
@@ -28,5 +30,7 @@ app = FastAPI(
 )
 app.include_router(health_router)
 app.include_router(scripts_router, prefix="/api/v1")
+app.include_router(cases_router, prefix="/api/v1")
 app.include_router(generations_router, prefix="/api/v1")
 app.include_router(feedback_router, prefix="/api/v1")
+app.include_router(memories_router, prefix="/api/v1")

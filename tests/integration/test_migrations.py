@@ -20,6 +20,8 @@ def test_initial_migration_upgrades_and_downgrades(tmp_path: Path, monkeypatch) 
     assert "system_events" in inspector.get_table_names()
     assert "scripts" in inspector.get_table_names()
     assert "content_feedback" in inspector.get_table_names()
+    assert "writing_cases" in inspector.get_table_names()
+    assert "memory_items" in inspector.get_table_names()
 
     command.downgrade(config, "base")
     inspector = inspect(create_engine(database_url))

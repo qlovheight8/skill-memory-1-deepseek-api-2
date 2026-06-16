@@ -1,0 +1,51 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.database.repositories.growth import GrowthRepository
+from app.database.session import get_db
+from app.schemas.memories import MemoryResponse, MemoryStatus, MemoryStatusResponse
+
+router = APIRouter(prefix="/memories", tags=["memories"])
+
+
+@router.get("", response_model=list[MemoryResponse])
+def list_memories(
+    db: Annotated[Session, Depends(get_db)],
+    status: Annotated[MemoryStatus | None, Query()] = None,
+) -> list[MemoryResponse]:
+    return [
+        MemoryResponse.model_validate(item)
+        for item in GrowthRepository(db).list_memories(status=status)
+    ]
+
+
+@router.post("/{memory_id}/approve", response_model=MemoryStatusResponse)
+def approve_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> MemoryStatusResponse:
+    return _transition(memory_id, "active", db, note="人工批准启用")
+
+
+@router.post("/{memory_id}/reject", response_model=MemoryStatusResponse)
+def reject_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> MemoryStatusResponse:
+    return _transition(memory_id, "rejected", db, note="人工拒绝")
+
+
+@router.post("/{memory_id}/disable", response_model=MemoryStatusResponse)
+def disable_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> MemoryStatusResponse:
+    return _transition(memory_id, "disabled", db, note="人工停用")
+
+
+def _transition(
+    memory_id: int,
+    status: str,
+    db: Session,
+    note: str,
+) -> MemoryStatusResponse:
+    repository = GrowthRepository(db)
+    item = repository.get_memory(memory_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    previous = item.status
+    updated = repository.transition_memory(memory_id, status, note=note)
+    return MemoryStatusResponse(id=updated.id, previous_status=previous, status=updated.status)

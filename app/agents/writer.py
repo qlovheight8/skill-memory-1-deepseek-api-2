@@ -23,6 +23,7 @@ class WriterAgent:
         public_materials: list[str],
         expert: ExpertDefinition,
         skill: str,
+        active_memories: list[str],
         instruction: str | None,
         variant_count: int,
     ) -> list[str]:
@@ -33,6 +34,7 @@ class WriterAgent:
             "public_materials": public_materials,
             "expert": expert.model_dump(),
             "skill": skill,
+            "active_memories": active_memories,
             "user_instruction": instruction,
             "variant_count": variant_count,
             "output_schema": {"variants": ["文案字符串"]},
@@ -53,4 +55,3 @@ class WriterAgent:
         if len(drafts.variants) < variant_count:
             raise LLMProviderError("Writer returned fewer variants than requested")
         return drafts.variants[:variant_count]
-
