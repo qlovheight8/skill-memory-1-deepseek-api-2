@@ -68,8 +68,10 @@ class BaiduQianfanSearchProvider:
         payload = {
             "messages": [{"role": "user", "content": query}],
             "search_source": self._search_source,
-            "resource_type_filter": self._resource_filter_payload(),
         }
+        resource_filter = self._resource_filter_payload()
+        if resource_filter:
+            payload["resource_type_filter"] = resource_filter
         headers = {"Authorization": f"Bearer {self._bearer_token}"}
         with httpx.Client(
             timeout=self._timeout_seconds,
@@ -80,10 +82,17 @@ class BaiduQianfanSearchProvider:
             data = response.json()
         return self._parse_items(data, max_results)
 
-    def _resource_filter_payload(self) -> str | list[str]:
+    def _resource_filter_payload(self) -> list[dict[str, str]]:
+        normalized = self._resource_type_filter.strip().lower()
+        if normalized in {"", "all", "web"}:
+            return []
         if "," not in self._resource_type_filter:
-            return self._resource_type_filter
-        return [item.strip() for item in self._resource_type_filter.split(",") if item.strip()]
+            return [{"type": self._resource_type_filter}]
+        return [
+            {"type": item.strip()}
+            for item in self._resource_type_filter.split(",")
+            if item.strip()
+        ]
 
     def _parse_items(self, data: object, max_results: int) -> list[WebSearchItem]:
         items: list[WebSearchItem] = []

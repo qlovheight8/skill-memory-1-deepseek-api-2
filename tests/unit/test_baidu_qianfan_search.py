@@ -45,7 +45,6 @@ def test_baidu_provider_sends_qianfan_search_request_and_parses_results() -> Non
     assert captured["body"] == {
         "messages": [{"role": "user", "content": "Tong Hua Zhen"}],
         "search_source": "baidu_search_v2",
-        "resource_type_filter": "web",
     }
     assert results[0].title == "Tong Hua Zhen"
     assert results[0].url == "https://example.com/tonghua"
@@ -54,7 +53,7 @@ def test_baidu_provider_sends_qianfan_search_request_and_parses_results() -> Non
 def test_baidu_provider_supports_comma_separated_resource_filter() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
-        assert body["resource_type_filter"] == ["web", "image"]
+        assert body["resource_type_filter"] == [{"type": "web"}, {"type": "image"}]
         return httpx.Response(200, json={"data": []})
 
     provider = BaiduQianfanSearchProvider(

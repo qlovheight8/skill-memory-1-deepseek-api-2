@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.3.2 - Baidu Qianfan Live Search Validation
+
+- Adjusted Qianfan `resource_type_filter` handling after live API validation.
+- Confirmed live Baidu Qianfan search returns results and persists them to MySQL.
+- Ignored local `work/` diagnostic scripts so secrets and scratch files are not committed.
+
 ## v0.3.1 - Baidu Qianfan Search Provider
 
 - Added Baidu Qianfan AI Search provider for `POST /v2/ai_search/web_search`.
