@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.3.1 - Baidu Qianfan Search Provider
+
+- Added Baidu Qianfan AI Search provider for `POST /v2/ai_search/web_search`.
+- Added `.env` configuration placeholders for Qianfan Bearer Token, endpoint, search source, and resource type.
+- Added flexible response parsing for Qianfan search result shapes.
+- Kept secrets out of code and Git-tracked examples.
+
 ## v0.3.0 - Stage 3 Search and Retrieval
 
 - Added configurable web search provider interface.

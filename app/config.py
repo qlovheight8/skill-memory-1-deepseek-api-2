@@ -28,6 +28,13 @@ class Settings(BaseSettings):
     web_search_provider: str = "disabled"
     web_search_timeout_seconds: float = 10.0
 
+    baidu_qianfan_bearer_token: str | None = Field(default=None, repr=False)
+    baidu_qianfan_search_endpoint: str = (
+        "https://qianfan.baidubce.com/v2/ai_search/web_search"
+    )
+    baidu_qianfan_search_source: str = "baidu_search_v2"
+    baidu_qianfan_resource_type_filter: str = "web"
+
 
 @lru_cache
 def get_settings() -> Settings:
