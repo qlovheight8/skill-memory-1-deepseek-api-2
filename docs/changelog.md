@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.4.0 - Operations Feedback Loop
+
+- Added style signal tracking so every good, bad, or neutral content feedback can be tied back to
+  the selected writing expert.
+- Added admin dashboard APIs for operational counts, feedback distribution, memory status, and
+  expert signal summaries.
+- Added bulk memory transition APIs so candidate memories can be approved, rejected, disabled, or
+  deprecated without one-by-one calls.
+- Added expert listing and routing preview APIs to make expert expansion easier to verify.
+- Added migration `0005` for the stage 4 feedback loop table.
+
 ## v0.3.2 - Baidu Qianfan Live Search Validation
 
 - Adjusted Qianfan `resource_type_filter` handling after live API validation.

@@ -3,6 +3,7 @@ from app.database.models.generation import (
     GeneratedContent,
     GenerationSource,
     GenerationTask,
+    StyleSignal,
 )
 from app.database.models.growth import (
     CaseInsight,
@@ -28,6 +29,7 @@ __all__ = [
     "SearchResult",
     "Script",
     "ScriptMaterial",
+    "StyleSignal",
     "SystemEvent",
     "WritingCase",
 ]

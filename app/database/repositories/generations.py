@@ -1,6 +1,11 @@
 from sqlalchemy.orm import Session
 
-from app.database.models.generation import ContentFeedback, GeneratedContent, GenerationTask
+from app.database.models.generation import (
+    ContentFeedback,
+    GeneratedContent,
+    GenerationTask,
+    StyleSignal,
+)
 from app.schemas.feedback import FeedbackCreate
 
 
@@ -68,3 +73,37 @@ class GenerationRepository:
         self._session.commit()
         self._session.refresh(item)
         return item
+
+    def add_style_signal(
+        self,
+        *,
+        generated_content_id: int,
+        expert_id: str,
+        expert_version: str,
+        rating: str,
+        reason_tags: list[str],
+        metadata_json: dict[str, object],
+    ) -> StyleSignal:
+        signal_type, weight = self._signal_from_rating(rating)
+        signal = StyleSignal(
+            generated_content_id=generated_content_id,
+            expert_id=expert_id,
+            expert_version=expert_version,
+            rating=rating,
+            signal_type=signal_type,
+            reason_tags=reason_tags,
+            weight=weight,
+            confidence=0.7 if rating != "neutral" else 0.4,
+            metadata_json=metadata_json,
+        )
+        self._session.add(signal)
+        self._session.commit()
+        self._session.refresh(signal)
+        return signal
+
+    def _signal_from_rating(self, rating: str) -> tuple[str, float]:
+        if rating == "good":
+            return "positive", 1.0
+        if rating == "bad":
+            return "negative", -1.0
+        return "neutral", 0.0

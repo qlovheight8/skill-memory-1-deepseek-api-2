@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.routes.admin import router as admin_router
 from app.api.routes.cases import router as cases_router
 from app.api.routes.feedback import router as feedback_router
 from app.api.routes.generations import router as generations_router
@@ -30,6 +31,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(health_router)
+app.include_router(admin_router, prefix="/api/v1")
 app.include_router(scripts_router, prefix="/api/v1")
 app.include_router(cases_router, prefix="/api/v1")
 app.include_router(generations_router, prefix="/api/v1")

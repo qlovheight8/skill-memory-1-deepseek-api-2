@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Text, func
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base
@@ -62,6 +62,26 @@ class ContentFeedback(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     content_item: Mapped[GeneratedContent] = relationship(back_populates="feedback")
+
+
+class StyleSignal(Base):
+    __tablename__ = "style_signals"
+
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    generated_content_id: Mapped[int] = mapped_column(
+        ForeignKey("generated_contents.id"), index=True, nullable=False
+    )
+    expert_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
+    expert_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    rating: Mapped[str] = mapped_column(String(16), nullable=False)
+    signal_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason_tags: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    weight: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.5)
+    metadata_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
 
 
 class GenerationSource(Base):

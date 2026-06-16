@@ -43,4 +43,16 @@ def create_feedback(
             evidence_id=feedback.id,
             note="从用户修改前后差异提取的候选偏好，单次反馈不会自动启用",
         )
+    repository.add_style_signal(
+        generated_content_id=content.id,
+        expert_id=content.task.selected_expert_id,
+        expert_version=content.task.selected_expert_version,
+        rating=payload.rating,
+        reason_tags=payload.reason_tags,
+        metadata_json={
+            "feedback_id": feedback.id,
+            "has_edited_content": bool(payload.edited_content),
+            "source": "content_feedback",
+        },
+    )
     return FeedbackResponse.model_validate(feedback)
