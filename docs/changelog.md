@@ -1,5 +1,17 @@
 # Changelog
 
+## v1.6.3 - Permanent Delete Guardrails
+
+- Added cleanup audit logs so permanent deletion records minimum trace metadata without preserving
+  full deleted content.
+- Added permanent-delete preview and execution APIs for assistants, experts, cases, and memories.
+- Permanent deletion now requires the explicit confirmation phrase `永久删除`.
+- Permanent deletion is blocked when dependent records exist, including generation tasks, style
+  signals, cases, memories, case insights, or memory evidence.
+- Added recycle-bin UI actions for dependency preview and guarded permanent deletion.
+- Added regression coverage for clean permanent deletion, blocked dependency deletion, confirmation
+  validation, and audit log creation.
+
 ## v1.6.2 - Cleanup Filters And Recycle Bin
 
 - Added `status` lifecycle support for fed writing cases with migration `0008`, enabling active,

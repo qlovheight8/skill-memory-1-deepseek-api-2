@@ -41,3 +41,5 @@ def test_ui_subpages_are_separate_and_show_required_fields() -> None:
     assert "回收站" in trash.text
     assert "status=deleted" in trash.text
     assert "恢复为停用" in trash.text
+    assert "永久删除预检" in trash.text
+    assert "请输入确认词：永久删除" in trash.text

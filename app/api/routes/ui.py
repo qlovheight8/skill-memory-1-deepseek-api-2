@@ -719,7 +719,7 @@ SHELL = r"""
     function renderTrashCards(id, items, resource, labeler) {
       const node = document.getElementById(id);
       if (!node) return;
-      node.innerHTML = items.map(item => `<div class="card"><strong>ID ${item.id} · ${escapeHtml(labeler(item))}</strong><p>状态：${escapeHtml(item.status)}</p><button class="secondary" onclick="restoreTrash('${resource}', ${item.id})">恢复为停用</button></div>`).join("") || "<p class='muted'>暂无回收站数据。</p>";
+      node.innerHTML = items.map(item => `<div class="card"><strong>ID ${item.id} · ${escapeHtml(labeler(item))}</strong><p>状态：${escapeHtml(item.status)}</p><div id="cleanup-${resource}-${item.id}" class="muted">先点“永久删除预检”确认是否能删。</div><button class="secondary" onclick="restoreTrash('${resource}', ${item.id})">恢复为停用</button><button class="secondary" onclick="previewPermanentDelete('${resource}', ${item.id})">永久删除预检</button><button class="bad" onclick="permanentDelete('${resource}', ${item.id})">永久删除</button></div>`).join("") || "<p class='muted'>暂无回收站数据。</p>";
     }
 
     async function restoreTrash(resource, id) {
@@ -727,6 +727,24 @@ SHELL = r"""
         await request(`/api/v1/${resource}/${id}/restore`, {method:"POST", body:"{}"});
         await loadTrash();
       }, "已恢复为停用状态。");
+    }
+
+    async function previewPermanentDelete(resource, id) {
+      return withButton("loadTrashBtn", "正在检查依赖...", async () => {
+        const data = await request(`/api/v1/cleanup/${resource}/${id}/preview`);
+        const node = document.getElementById(`cleanup-${resource}-${id}`);
+        const deps = (data.dependencies || []).map(item => `${item.name}: ${item.count}`).join("；") || "无依赖";
+        if (node) node.innerHTML = `${data.can_permanently_delete ? "可以永久删除" : "不能永久删除"}<br>依赖：${escapeHtml(deps)}`;
+      }, "依赖检查完成。");
+    }
+
+    async function permanentDelete(resource, id) {
+      return withButton("loadTrashBtn", "正在执行永久删除...", async () => {
+        const confirmation = window.prompt("永久删除不可恢复。请输入确认词：永久删除");
+        if (confirmation !== "永久删除") throw new Error("确认词不正确，已取消。");
+        await request(`/api/v1/cleanup/${resource}/${id}/permanent-delete`, {method:"POST", body:JSON.stringify({confirmation, reason:"manual recycle bin cleanup"})});
+        await loadTrash();
+      }, "永久删除完成。");
     }
 
     if (page === "feedback") {

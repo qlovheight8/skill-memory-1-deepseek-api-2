@@ -19,3 +19,6 @@
 - v1.6.2 extends soft deletion and recycle-bin recovery to assistants and fed writing cases. Restore
   returns items to `disabled`, not `active`, so users must intentionally re-enable anything they want
   to use again.
+- v1.6.3 allows permanent deletion only for records with no blocking dependencies. Data that has
+  participated in generation, feedback, Memory evidence, or style signals should stay soft-deleted
+  to preserve traceability.

@@ -1,4 +1,5 @@
 from app.database.models.assistant import WritingAssistant, WritingExpert
+from app.database.models.cleanup import CleanupAuditLog
 from app.database.models.generation import (
     ContentFeedback,
     GeneratedContent,
@@ -23,6 +24,7 @@ __all__ = [
     "GenerationSource",
     "GenerationTask",
     "CaseInsight",
+    "CleanupAuditLog",
     "MemoryEvent",
     "MemoryEvidence",
     "MemoryItem",

@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import get_llm_gateway, get_web_search_provider
 from app.api.main import app
 from app.database.base import Base
+from app.database.models.cleanup import CleanupAuditLog
 from app.database.models.generation import GenerationTask, StyleSignal
 from app.database.models.growth import MemoryItem
 from app.database.repositories.assistants import AssistantRepository, ExpertRepository
@@ -566,6 +567,101 @@ def test_assistant_and_case_cleanup_lifecycle_api(tmp_path: Path) -> None:
             restored_case = client.post(f"/api/v1/cases/{case_id}/restore")
             assert restored_case.status_code == 200
             assert restored_case.json()["status"] == "disabled"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_permanent_delete_requires_clean_dependencies_and_confirmation(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{(tmp_path / 'stage7-permanent-delete.db').as_posix()}")
+    Base.metadata.create_all(engine)
+
+    def override_db() -> Generator[Session, None, None]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app) as client:
+            assistant = client.post(
+                "/api/v1/assistants",
+                json={"name": "可永久删除助手", "platform": "toutiao"},
+            ).json()
+            client.post(f"/api/v1/assistants/{assistant['id']}/delete")
+            preview = client.get(f"/api/v1/cleanup/assistants/{assistant['id']}/preview")
+            assert preview.status_code == 200
+            assert preview.json()["can_permanently_delete"] is True
+            wrong_confirmation = client.post(
+                f"/api/v1/cleanup/assistants/{assistant['id']}/permanent-delete",
+                json={"confirmation": "delete"},
+            )
+            assert wrong_confirmation.status_code == 400
+            deleted = client.post(
+                f"/api/v1/cleanup/assistants/{assistant['id']}/permanent-delete",
+                json={"confirmation": "永久删除", "reason": "误创建"},
+            )
+            assert deleted.status_code == 200
+            assert deleted.json()["deleted"] is True
+            assert client.get(f"/api/v1/assistants/{assistant['id']}").status_code == 404
+
+            used_assistant = client.post(
+                "/api/v1/assistants",
+                json={"name": "已被引用助手", "platform": "toutiao"},
+            ).json()
+            expert = client.post(
+                "/api/v1/experts",
+                json={
+                    "assistant_id": used_assistant["id"],
+                    "name": "引用专家",
+                    "expert_type": "news",
+                },
+            ).json()
+            client.post(f"/api/v1/assistants/{used_assistant['id']}/delete")
+            blocked_preview = client.get(
+                f"/api/v1/cleanup/assistants/{used_assistant['id']}/preview"
+            )
+            assert blocked_preview.status_code == 200
+            assert blocked_preview.json()["can_permanently_delete"] is False
+            assert any(
+                item["name"] == "experts" and item["count"] == 1
+                for item in blocked_preview.json()["dependencies"]
+            )
+            blocked_delete = client.post(
+                f"/api/v1/cleanup/assistants/{used_assistant['id']}/permanent-delete",
+                json={"confirmation": "永久删除"},
+            )
+            assert blocked_delete.status_code == 409
+            client.post(f"/api/v1/assistants/{used_assistant['id']}/restore")
+            client.patch(
+                f"/api/v1/assistants/{used_assistant['id']}",
+                json={"status": "active"},
+            )
+
+            case_response = client.post(
+                "/api/v1/cases",
+                json={
+                    "assistant_id": used_assistant["id"],
+                    "expert_id": expert["id"],
+                    "memory_scope": "expert",
+                    "title": "被证据引用案例",
+                    "content": "开头先给判断，再讲原因。",
+                    "platform": "toutiao",
+                },
+            )
+            assert case_response.status_code == 201
+            extraction = client.post(f"/api/v1/cases/{case_response.json()['id']}/extract")
+            assert extraction.status_code == 200
+            client.post(f"/api/v1/cases/{case_response.json()['id']}/delete")
+            case_preview = client.get(
+                f"/api/v1/cleanup/cases/{case_response.json()['id']}/preview"
+            )
+            assert case_preview.status_code == 200
+            assert case_preview.json()["can_permanently_delete"] is False
+
+        with Session(engine) as session:
+            audit = session.scalar(select(CleanupAuditLog))
+            assert audit is not None
+            assert audit.action == "permanent_delete"
+            assert audit.reason == "误创建"
     finally:
         app.dependency_overrides.clear()
 
