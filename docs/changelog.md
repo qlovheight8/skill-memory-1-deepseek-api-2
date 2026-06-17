@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.5.1 - Web Search Failure Rollback Fix
+
+- Fixed article generation returning Internal Server Error when web search was enabled and search
+  result persistence failed after a database flush.
+- Added rollback handling so generation can continue with local Memory and user input while
+  returning a warning to the testing console.
+- Added workflow and API regression tests for poisoned search results.
+
 ## v1.5.0 - Testing Console Usability
 
 - Rebuilt the minimal testing console into separate `/ui/...` subpages for settings, dashboard,

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
-from app.api.dependencies import get_llm_gateway
+from app.api.dependencies import get_llm_gateway, get_web_search_provider
 from app.api.main import app
 from app.database.base import Base
 from app.database.models.generation import GenerationTask, StyleSignal
@@ -19,6 +19,7 @@ from app.llm.schemas import ChatMessage, ChatResult
 from app.schemas.assistants import WritingAssistantCreate
 from app.schemas.experts import WritingExpertCreate
 from app.schemas.generations import ArticleGenerationRequest
+from app.tools.web_search import WebSearchItem
 from app.workflows.article import ArticleWorkflow
 
 
@@ -45,6 +46,20 @@ class FailingSearchProvider:
 
     def search(self, query: str, max_results: int):
         raise RuntimeError("search quota exhausted")
+
+
+class PoisonedSearchProvider:
+    name = "poisoned"
+
+    def search(self, query: str, max_results: int):
+        return [
+            WebSearchItem(
+                title=None,
+                snippet="bad result",
+                url="https://example.com/bad",
+                confidence=0.1,
+            )
+        ]
 
 
 def create_session(tmp_path: Path) -> Session:
@@ -172,6 +187,36 @@ def test_article_generation_warns_when_web_search_fails(tmp_path: Path) -> None:
     assert result.trace["search_result_ids"] == []
 
 
+def test_article_generation_rolls_back_failed_search_persistence(tmp_path: Path) -> None:
+    session = create_session(tmp_path)
+    assistant = AssistantRepository(session).create(
+        WritingAssistantCreate(name="今日头条新闻助手", platform="toutiao")
+    )
+    expert = ExpertRepository(session).create(
+        WritingExpertCreate(
+            assistant_id=assistant.id,
+            name="热点新闻评论专家",
+            expert_type="news_commentary",
+        )
+    )
+
+    result = asyncio.run(
+        ArticleWorkflow(session, CapturingArticleLLM(), PoisonedSearchProvider()).run(
+            ArticleGenerationRequest(
+                assistant_id=assistant.id,
+                expert_id=expert.id,
+                topic="AI写作工具进入本地生活行业",
+                word_count=900,
+                allow_web_search=True,
+            )
+        )
+    )
+
+    assert result.status == "completed"
+    assert result.warnings
+    assert result.trace["search_result_ids"] == []
+
+
 def test_expert_case_feeding_and_feedback_growth_are_scoped(tmp_path: Path) -> None:
     engine = create_engine(f"sqlite:///{(tmp_path / 'stage7-api.db').as_posix()}")
     Base.metadata.create_all(engine)
@@ -252,5 +297,51 @@ def test_expert_case_feeding_and_feedback_growth_are_scoped(tmp_path: Path) -> N
             signal = session.scalar(select(StyleSignal).order_by(StyleSignal.id.desc()))
             assert signal is not None
             assert signal.writing_expert_id == expert["id"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_articles_api_does_not_500_when_search_persistence_fails(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{(tmp_path / 'stage7-search-api.db').as_posix()}")
+    Base.metadata.create_all(engine)
+
+    def override_db() -> Generator[Session, None, None]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    app.dependency_overrides[get_llm_gateway] = CapturingArticleLLM
+    app.dependency_overrides[get_web_search_provider] = PoisonedSearchProvider
+    try:
+        with TestClient(app) as client:
+            assistant = client.post(
+                "/api/v1/assistants",
+                json={"name": "今日头条新闻助手", "platform": "toutiao"},
+            ).json()
+            expert = client.post(
+                "/api/v1/experts",
+                json={
+                    "assistant_id": assistant["id"],
+                    "name": "热点新闻评论专家",
+                    "expert_type": "news_commentary",
+                },
+            ).json()
+
+            response = client.post(
+                "/api/v1/articles/generate",
+                json={
+                    "assistant_id": assistant["id"],
+                    "expert_id": expert["id"],
+                    "topic": "AI写作工具进入本地生活行业",
+                    "word_count": 900,
+                    "allow_web_search": True,
+                },
+            )
+
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["status"] == "completed"
+        assert payload["warnings"]
+        assert payload["trace"]["search_result_ids"] == []
     finally:
         app.dependency_overrides.clear()

@@ -53,14 +53,17 @@ class ArticleWorkflow:
                     persist=True,
                 )
             except Exception as exc:
+                # Search persistence can fail after a DB flush. Roll back before continuing.
+                self._session.rollback()
                 warnings.append(
                     f"联网搜索失败，本次仅使用本地记忆和用户输入生成。错误：{type(exc).__name__}"
                 )
                 search_results = []
             if not search_results:
-                warnings.append("Web search was allowed, but no search results were returned.")
+                warnings.append("已允许联网搜索，但当前没有可用搜索结果。")
             if any(item.conflict_status != "none" for item in search_results):
-                warnings.append("Some search results may be conflicting and should be verified.")
+                warnings.append("部分联网资料存在潜在冲突，请人工核实。")
+
         trace: dict[str, object] = {
             "content_type": "article",
             "assistant_id": assistant.id,
@@ -123,6 +126,7 @@ class ArticleWorkflow:
             if persisted_task:
                 self._generations.fail(persisted_task, type(exc).__name__)
             raise
+
         trace["titles"] = draft.titles
         task.trace = trace
         self._session.commit()
