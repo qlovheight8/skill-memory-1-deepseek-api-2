@@ -12,7 +12,7 @@ from app.api.main import app
 from app.database.base import Base
 from app.database.models.cleanup import CleanupAuditLog
 from app.database.models.generation import GenerationTask, StyleSignal
-from app.database.models.growth import MemoryItem
+from app.database.models.growth import MemoryEvent, MemoryEvidence, MemoryItem
 from app.database.repositories.assistants import AssistantRepository, ExpertRepository
 from app.database.repositories.growth import GrowthRepository
 from app.database.repositories.scripts import ScriptRepository
@@ -662,6 +662,148 @@ def test_permanent_delete_requires_clean_dependencies_and_confirmation(tmp_path:
             assert audit is not None
             assert audit.action == "permanent_delete"
             assert audit.reason == "误创建"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_deleted_memory_can_be_permanently_deleted_with_own_history(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{(tmp_path / 'stage7-memory-cleanup.db').as_posix()}")
+    Base.metadata.create_all(engine)
+
+    def override_db() -> Generator[Session, None, None]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app) as client:
+            assistant = client.post(
+                "/api/v1/assistants",
+                json={"name": "记忆清理助手", "platform": "toutiao"},
+            ).json()
+            expert = client.post(
+                "/api/v1/experts",
+                json={
+                    "assistant_id": assistant["id"],
+                    "name": "记忆清理专家",
+                    "expert_type": "news",
+                },
+            ).json()
+            with Session(engine) as session:
+                memory = GrowthRepository(session).create_memory(
+                    memory_type="expert_style",
+                    content="误创建的专家风格记忆",
+                    confidence=0.25,
+                    metadata_json={"source": "test"},
+                    evidence_type="manual",
+                    evidence_id=1,
+                    scope="expert",
+                    assistant_id=assistant["id"],
+                    expert_id=expert["id"],
+                )
+                memory_id = memory.id
+
+            deleted_memory = client.post(f"/api/v1/memories/{memory_id}/delete")
+            assert deleted_memory.status_code == 200
+            preview = client.get(f"/api/v1/cleanup/memories/{memory_id}/preview")
+            assert preview.status_code == 200
+            preview_body = preview.json()
+            assert preview_body["can_permanently_delete"] is True
+            dependencies = {item["name"]: item for item in preview_body["dependencies"]}
+            assert dependencies["memory_evidences"]["count"] == 1
+            assert dependencies["memory_evidences"]["blocking"] is False
+            assert dependencies["memory_events"]["count"] == 2
+            assert dependencies["memory_events"]["blocking"] is False
+
+            deleted = client.post(
+                f"/api/v1/cleanup/memories/{memory_id}/permanent-delete",
+                json={"confirmation": "永久删除", "reason": "清理误创建记忆"},
+            )
+            assert deleted.status_code == 200
+            assert deleted.json()["deleted"] is True
+
+        with Session(engine) as session:
+            assert session.get(MemoryItem, memory_id) is None
+            assert list(
+                session.scalars(select(MemoryEvidence).where(MemoryEvidence.memory_id == memory_id))
+            ) == []
+            assert list(
+                session.scalars(select(MemoryEvent).where(MemoryEvent.memory_id == memory_id))
+            ) == []
+            audit = session.scalar(select(CleanupAuditLog).order_by(CleanupAuditLog.id.desc()))
+            assert audit is not None
+            assert audit.metadata_json["deleted_child_records"] == {
+                "memory_evidences": 1,
+                "memory_events": 2,
+            }
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_used_memory_is_blocked_from_permanent_delete(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{(tmp_path / 'stage7-used-memory-cleanup.db').as_posix()}")
+    Base.metadata.create_all(engine)
+
+    def override_db() -> Generator[Session, None, None]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app) as client:
+            assistant = client.post(
+                "/api/v1/assistants",
+                json={"name": "已使用记忆助手", "platform": "toutiao"},
+            ).json()
+            expert = client.post(
+                "/api/v1/experts",
+                json={
+                    "assistant_id": assistant["id"],
+                    "name": "已使用记忆专家",
+                    "expert_type": "news",
+                },
+            ).json()
+            with Session(engine) as session:
+                memory = GrowthRepository(session).create_memory(
+                    memory_type="expert_style",
+                    content="已经参与生成的专家风格记忆",
+                    confidence=0.8,
+                    metadata_json={"source": "test"},
+                    evidence_type="manual",
+                    evidence_id=2,
+                    scope="expert",
+                    assistant_id=assistant["id"],
+                    expert_id=expert["id"],
+                )
+                memory_id = memory.id
+                session.add(
+                    GenerationTask(
+                        assistant_id=assistant["id"],
+                        writing_expert_id=expert["id"],
+                        content_type="article",
+                        platform="toutiao",
+                        user_instruction="测试",
+                        selected_expert_id=str(expert["id"]),
+                        selected_expert_version="db",
+                        status="completed",
+                        trace={"memory_ids": [memory_id]},
+                    )
+                )
+                session.commit()
+
+            client.post(f"/api/v1/memories/{memory_id}/delete")
+            preview = client.get(f"/api/v1/cleanup/memories/{memory_id}/preview")
+            assert preview.status_code == 200
+            assert preview.json()["can_permanently_delete"] is False
+            assert any(
+                item["name"] == "generation_tasks" and item["count"] == 1 and item["blocking"]
+                for item in preview.json()["dependencies"]
+            )
+            deleted = client.post(
+                f"/api/v1/cleanup/memories/{memory_id}/permanent-delete",
+                json={"confirmation": "永久删除"},
+            )
+            assert deleted.status_code == 409
     finally:
         app.dependency_overrides.clear()
 

@@ -22,3 +22,5 @@
 - v1.6.3 allows permanent deletion only for records with no blocking dependencies. Data that has
   participated in generation, feedback, Memory evidence, or style signals should stay soft-deleted
   to preserve traceability.
+- v1.6.4 permits permanent deletion of mistaken Memory records with only their own evidence and
+  lifecycle history, but Memory referenced by a generation task trace remains blocked.

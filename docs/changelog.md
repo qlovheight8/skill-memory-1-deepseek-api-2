@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.6.4 - Memory Permanent Cleanup
+
+- Allowed permanent deletion of soft-deleted Memory records when the only dependencies are their
+  own Memory evidence and lifecycle event records.
+- Memory evidence and event rows are now deleted together with the Memory and recorded in cleanup
+  audit metadata.
+- Added trace-based protection so a Memory referenced by generation task `memory_ids` still cannot
+  be permanently deleted.
+- Added regression coverage for both clean Memory cleanup and used-Memory deletion blocking.
+
 ## v1.6.3 - Permanent Delete Guardrails
 
 - Added cleanup audit logs so permanent deletion records minimum trace metadata without preserving
