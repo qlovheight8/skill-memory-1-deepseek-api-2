@@ -53,8 +53,16 @@ class DeepSeekGateway:
                 response = await client.post("/chat/completions", json=payload, headers=headers)
                 response.raise_for_status()
                 result = _DeepSeekResponse.model_validate(response.json())
-        except (httpx.HTTPError, ValidationError, ValueError) as exc:
-            raise LLMProviderError("DeepSeek request failed") from exc
+        except httpx.HTTPStatusError as exc:
+            raise LLMProviderError(self._humanize_http_error(exc.response.status_code)) from exc
+        except httpx.TimeoutException as exc:
+            raise LLMProviderError("DeepSeek 请求超时，请稍后重试或调大超时时间。") from exc
+        except httpx.HTTPError as exc:
+            raise LLMProviderError(
+                "DeepSeek 网络请求失败，请检查网络、Base URL 或服务状态。"
+            ) from exc
+        except (ValidationError, ValueError) as exc:
+            raise LLMProviderError("DeepSeek 返回格式异常，无法解析为有效结果。") from exc
 
         if not result.choices:
             raise LLMProviderError("DeepSeek returned no choices")
@@ -66,3 +74,12 @@ class DeepSeekGateway:
             prompt_tokens=usage.prompt_tokens,
             completion_tokens=usage.completion_tokens,
         )
+
+    def _humanize_http_error(self, status_code: int) -> str:
+        if status_code in {401, 403}:
+            return "DeepSeek API Key 无效、权限不足或已失效。"
+        if status_code in {402, 429}:
+            return "DeepSeek 额度不足、余额不足或触发限流。"
+        if 500 <= status_code:
+            return "DeepSeek 服务暂时不可用，请稍后重试。"
+        return f"DeepSeek 请求失败，HTTP 状态码：{status_code}。"

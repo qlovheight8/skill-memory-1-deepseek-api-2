@@ -40,6 +40,13 @@ class CapturingArticleLLM:
         )
 
 
+class FailingSearchProvider:
+    name = "failing"
+
+    def search(self, query: str, max_results: int):
+        raise RuntimeError("search quota exhausted")
+
+
 def create_session(tmp_path: Path) -> Session:
     engine = create_engine(f"sqlite:///{(tmp_path / 'stage7.db').as_posix()}")
     Base.metadata.create_all(engine)
@@ -133,6 +140,36 @@ def test_article_generation_uses_assistant_and_expert_memories(tmp_path: Path) -
     assert task.script_id is None
     assert task.content_type == "article"
     assert task.writing_expert_id == expert.id
+
+
+def test_article_generation_warns_when_web_search_fails(tmp_path: Path) -> None:
+    session = create_session(tmp_path)
+    assistant = AssistantRepository(session).create(
+        WritingAssistantCreate(name="今日头条新闻助手", platform="toutiao")
+    )
+    expert = ExpertRepository(session).create(
+        WritingExpertCreate(
+            assistant_id=assistant.id,
+            name="热点新闻评论专家",
+            expert_type="news_commentary",
+        )
+    )
+
+    result = asyncio.run(
+        ArticleWorkflow(session, CapturingArticleLLM(), FailingSearchProvider()).run(
+            ArticleGenerationRequest(
+                assistant_id=assistant.id,
+                expert_id=expert.id,
+                topic="AI写作工具进入本地生活行业",
+                word_count=900,
+                allow_web_search=True,
+            )
+        )
+    )
+
+    assert result.status == "completed"
+    assert any("联网搜索失败" in warning for warning in result.warnings)
+    assert result.trace["search_result_ids"] == []
 
 
 def test_expert_case_feeding_and_feedback_growth_are_scoped(tmp_path: Path) -> None:

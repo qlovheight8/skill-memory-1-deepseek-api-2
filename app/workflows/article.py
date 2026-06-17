@@ -46,11 +46,17 @@ class ArticleWorkflow:
         search_results = []
         warnings: list[str] = []
         if request.allow_web_search:
-            search_results = SearchService(self._session, self._search_provider).search(
-                request.topic,
-                max_results=5,
-                persist=True,
-            )
+            try:
+                search_results = SearchService(self._session, self._search_provider).search(
+                    request.topic,
+                    max_results=5,
+                    persist=True,
+                )
+            except Exception as exc:
+                warnings.append(
+                    f"联网搜索失败，本次仅使用本地记忆和用户输入生成。错误：{type(exc).__name__}"
+                )
+                search_results = []
             if not search_results:
                 warnings.append("Web search was allowed, but no search results were returned.")
             if any(item.conflict_status != "none" for item in search_results):

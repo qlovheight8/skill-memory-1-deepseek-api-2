@@ -1,5 +1,20 @@
 # Changelog
 
+## v1.5.0 - Testing Console Usability
+
+- Rebuilt the minimal testing console into separate `/ui/...` subpages for settings, dashboard,
+  assistants, experts, cases, articles, scripts, feedback, and memories.
+- Added required-field markers, client-side validation, submit-in-progress states, and success or
+  failure messages for key actions.
+- Added active Memory management views so approved memories can be reviewed separately from
+  candidate, rejected, and disabled memories.
+- Added article generation trace display for assistant, expert, content, task, Memory IDs, search
+  result IDs, and warnings.
+- Improved DeepSeek error messages for invalid keys, quota or balance issues, timeouts, network
+  failures, and invalid model responses.
+- Added warnings when web search fails so the UI can clearly show that generation continued with
+  local context only.
+
 ## v1.4.1 - Feedback Memory Extraction Fix
 
 - Improved feedback-derived Memory extraction so candidates are based on reason tags, comments,
