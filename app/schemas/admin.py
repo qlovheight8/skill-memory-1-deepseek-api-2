@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -64,3 +65,43 @@ class ExpertRoutePreviewResponse(BaseModel):
     selected_expert: AdminExpertResponse
     reason: str
     score: int
+
+
+class TrainingMemoryPreview(BaseModel):
+    id: int
+    expert_id: int | None
+    scope: str
+    memory_type: str
+    confidence: float
+    evidence_count: int
+    content: str
+    metadata_json: dict[str, object]
+
+
+class TrainingGenerationPreview(BaseModel):
+    id: int
+    status: str
+    content_type: str
+    writing_expert_id: int | None
+    memory_ids: list[int]
+    topic: object | None = None
+    created_at: datetime
+
+
+class TrainingMemoryUsage(BaseModel):
+    memory_id: int
+    use_count: int
+
+
+class AssistantTrainingSummaryResponse(BaseModel):
+    assistant_id: int
+    assistant_name: str
+    platform: str
+    status: str
+    readiness_score: int
+    training_status: str
+    counts: dict[str, int]
+    profile: dict[str, object]
+    top_memories: list[TrainingMemoryPreview]
+    recent_generations: list[TrainingGenerationPreview]
+    memory_usage: list[TrainingMemoryUsage]

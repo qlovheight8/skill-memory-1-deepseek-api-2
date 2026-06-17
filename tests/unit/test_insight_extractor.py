@@ -1,24 +1,43 @@
+from app.database.models.assistant import WritingAssistant, WritingExpert
 from app.database.models.growth import WritingCase
 from app.services.feedback_analyzer import FeedbackAnalyzer
 from app.services.insight_extractor import CaseInsightExtractor
 
 
-def test_extracts_case_insight_and_candidate_memory_text() -> None:
+def test_extracts_multi_dimension_case_training_memory() -> None:
+    assistant = WritingAssistant(
+        name="小红书种草助手",
+        platform="xiaohongshu",
+        style_profile="真实体验感强，标题有购买理由",
+        target_audience="想快速做消费决策的读者",
+    )
+    expert = WritingExpert(
+        assistant_id=1,
+        name="真实体验种草专家",
+        expert_type="seeding",
+        style_profile="先讲痛点，再讲体验，最后给选择建议",
+        structure_rules=["痛点开头", "体验细节", "购买建议"],
+    )
     case = WritingCase(
-        title="优秀案例",
-        content="如果有一天你必须和过去告别，你会怎么选？适合情感沉浸玩家。今晚一起组队。",
-        platform="douyin",
-        script_tags=["情感"],
+        title="这款小家电真的值得买吗？",
+        content="先说结论，这款小家电适合租房党。但是如果你家空间很小，要先看尺寸。真实体验是清洁方便，最后建议按预算选择。",
+        platform="xiaohongshu",
+        script_tags=["种草", "体验"],
         source_type="manual",
         quality_score=9,
+        memory_scope="expert",
     )
 
-    draft = CaseInsightExtractor().extract(case)
+    draft = CaseInsightExtractor().extract(case, assistant=assistant, expert=expert)
 
-    assert draft.memory_type == "platform_rule"
+    assert draft.memory_type == "expert_style"
     assert draft.confidence > 0.7
     assert draft.techniques
-    assert "情感" in draft.memory_content
+    assert "标题套路" in draft.memory_content
+    assert "开头方式" in draft.memory_content
+    assert "专家画像约束" in draft.memory_content
+    assert draft.metadata["assistant_profile_used"] is True
+    assert draft.metadata["expert_profile_used"] is True
 
 
 def test_feedback_diff_becomes_low_confidence_candidate_preference() -> None:
@@ -34,19 +53,22 @@ def test_feedback_diff_becomes_low_confidence_candidate_preference() -> None:
     assert "夸张" in result.content
 
 
-def test_feedback_analyzer_creates_specific_memory_from_tags_and_comment() -> None:
+def test_feedback_analyzer_creates_specific_memory_from_tags_comment_and_profiles() -> None:
     result = FeedbackAnalyzer().analyze(
         original_content="这是一篇普通文章，内容比较散。",
-        edited_content="先给明确结论：AI写作正在改变本地生活。再用案例和数据解释原因。",
+        edited_content="先给明确结论：AI 写作正在改变本地生活。再用案例和数据解释原因。",
         rating="good",
         reason_tags=["观点强", "结构清晰"],
         comment="以后开头先下判断，别绕太久。",
+        assistant_profile="今日头条助手；信息流；观点鲜明",
+        expert_profile="热点评论专家；先结论再背景",
     )
 
     assert result is not None
-    assert "明确观点" in result.content
-    assert "层次清楚" in result.content
+    assert "明确" in result.content
+    assert "层次" in result.content
     assert "以后开头先下判断" in result.content
+    assert "适用助手画像" in result.content
     assert result.confidence > 0.5
 
 

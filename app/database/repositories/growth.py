@@ -208,6 +208,8 @@ class GrowthRepository:
         assistant_id: int | None = None,
         expert_id: int | None = None,
         limit: int = 8,
+        topic: str | None = None,
+        content_type: str | None = None,
     ) -> list[MemoryItem]:
         statement = select(MemoryItem).where(MemoryItem.status == "active")
         if assistant_id is not None:
@@ -216,7 +218,17 @@ class GrowthRepository:
             statement = statement.where(
                 or_(MemoryItem.expert_id.is_(None), MemoryItem.expert_id == expert_id)
             )
-        return list(self._session.scalars(statement.order_by(MemoryItem.id.desc()).limit(limit)))
+        candidates = list(self._session.scalars(statement.order_by(MemoryItem.id.desc()).limit(50)))
+        candidates.sort(
+            key=lambda item: self._memory_rank(
+                item,
+                expert_id=expert_id,
+                topic=topic,
+                content_type=content_type,
+            ),
+            reverse=True,
+        )
+        return candidates[:limit]
 
     def get_memory(self, memory_id: int) -> MemoryItem | None:
         return self._session.get(MemoryItem, memory_id)
@@ -239,3 +251,43 @@ class GrowthRepository:
         self._session.commit()
         self._session.refresh(item)
         return item
+
+    def _memory_rank(
+        self,
+        item: MemoryItem,
+        *,
+        expert_id: int | None,
+        topic: str | None,
+        content_type: str | None,
+    ) -> tuple[float, float, float, int, int]:
+        expert_score = 1.0 if expert_id is not None and item.expert_id == expert_id else 0.0
+        relevance_score = self._relevance_score(item, topic=topic, content_type=content_type)
+        return (
+            expert_score,
+            relevance_score,
+            item.confidence,
+            item.evidence_count,
+            item.id,
+        )
+
+    def _relevance_score(
+        self,
+        item: MemoryItem,
+        *,
+        topic: str | None,
+        content_type: str | None,
+    ) -> float:
+        haystack = f"{item.memory_type} {item.scope} {item.content} {item.metadata_json}".lower()
+        score = 0.0
+        if content_type and content_type.lower() in haystack:
+            score += 0.5
+        for token in self._tokens(topic or ""):
+            if token.lower() in haystack:
+                score += 0.2
+        return score
+
+    def _tokens(self, value: str) -> list[str]:
+        normalized = value.replace("《", " ").replace("》", " ")
+        for char in ",，。！？!?;；:：/\\|_-()（）[]【】":
+            normalized = normalized.replace(char, " ")
+        return [token.strip() for token in normalized.split() if len(token.strip()) >= 2]

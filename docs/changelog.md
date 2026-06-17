@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.7.0 - No-Code Assistant Training
+
+- Added assistant training summaries under `/api/v1/admin/assistants/{assistant_id}/training`
+  so each assistant can show cases, Memory counts, recent generations, Memory usage, and a
+  readiness score.
+- Improved case extraction into multi-dimension candidate Memory covering title patterns, opening
+  hooks, structure, tone, turning points, CTA style, and risks while using assistant and expert
+  profiles from database configuration.
+- Improved feedback-derived candidate Memory so assistant and expert profiles are included in the
+  extracted preference and additional business-specific feedback tags are recognized.
+- Improved active Memory retrieval order by expert scope, topic or content relevance, confidence,
+  evidence count, and recency while preserving assistant and expert isolation.
+- Added a minimal UI training panel and regression coverage for no-code third-assistant training.
+
 ## v1.6.5 - Delivery Database Reset
 
 - Added a guarded delivery reset script for preparing a clean customer database while preserving

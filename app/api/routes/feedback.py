@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.security import require_api_key
+from app.database.repositories.assistants import AssistantRepository, ExpertRepository
 from app.database.repositories.generations import GenerationRepository
 from app.database.repositories.growth import GrowthRepository
 from app.database.session import get_db
@@ -31,6 +32,16 @@ def create_feedback(
     content = repository.get_content(content_id)
     if not content:
         raise HTTPException(status_code=404, detail="Generated content not found")
+    assistant = (
+        AssistantRepository(db).get(content.task.assistant_id)
+        if content.task.assistant_id
+        else None
+    )
+    expert = (
+        ExpertRepository(db).get(content.task.writing_expert_id)
+        if content.task.writing_expert_id
+        else None
+    )
     feedback = repository.add_feedback(content_id, payload)
     preference = FeedbackAnalyzer().analyze(
         original_content=content.content,
@@ -38,6 +49,8 @@ def create_feedback(
         rating=payload.rating,
         reason_tags=payload.reason_tags,
         comment=payload.comment,
+        assistant_profile=_assistant_profile(assistant),
+        expert_profile=_expert_profile(expert),
     )
     if preference:
         memory_scope = "expert" if content.task.writing_expert_id else "assistant"
@@ -73,3 +86,34 @@ def create_feedback(
         writing_expert_id=content.task.writing_expert_id,
     )
     return FeedbackResponse.model_validate(feedback)
+
+
+def _assistant_profile(assistant: object | None) -> str | None:
+    if not assistant:
+        return None
+    return "；".join(
+        str(item)
+        for item in (
+            getattr(assistant, "name", None),
+            getattr(assistant, "platform", None),
+            getattr(assistant, "style_profile", None),
+            getattr(assistant, "target_audience", None),
+        )
+        if item
+    )
+
+
+def _expert_profile(expert: object | None) -> str | None:
+    if not expert:
+        return None
+    structure_rules = getattr(expert, "structure_rules", None) or []
+    return "；".join(
+        str(item)
+        for item in (
+            getattr(expert, "name", None),
+            getattr(expert, "expert_type", None),
+            getattr(expert, "style_profile", None),
+            "，".join(structure_rules),
+        )
+        if item
+    )

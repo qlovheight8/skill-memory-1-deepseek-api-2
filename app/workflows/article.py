@@ -171,6 +171,8 @@ class ArticleWorkflow:
         active_memories = self._growth.active_memories(
             assistant_id=assistant.id,
             expert_id=expert.id,
+            topic=request.topic,
+            content_type=request.source_type,
         )
         search_results = []
         warnings: list[str] = []
@@ -334,9 +336,11 @@ class ArticleWorkflow:
             "assistant": {
                 "name": assistant.name,
                 "platform": assistant.platform,
+                "description": assistant.description,
                 "default_word_count": assistant.default_word_count,
                 "style_profile": assistant.style_profile,
                 "target_audience": assistant.target_audience,
+                "metadata_json": assistant.metadata_json,
             },
             "expert": {
                 "name": expert.name,
@@ -345,6 +349,7 @@ class ArticleWorkflow:
                 "style_profile": expert.style_profile,
                 "structure_rules": expert.structure_rules,
                 "default_prompt": expert.default_prompt,
+                "metadata_json": expert.metadata_json,
             },
             "topic": request.topic,
             "word_count": request.word_count,

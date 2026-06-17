@@ -51,7 +51,9 @@ def extract_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseE
         raise HTTPException(status_code=404, detail="Case not found")
     if case.status != "active":
         raise HTTPException(status_code=400, detail="Case is not active")
-    draft = CaseInsightExtractor().extract(case)
+    assistant = AssistantRepository(db).get(case.assistant_id) if case.assistant_id else None
+    expert = ExpertRepository(db).get(case.expert_id) if case.expert_id else None
+    draft = CaseInsightExtractor().extract(case, assistant=assistant, expert=expert)
     insight = repository.create_insight(
         case_id=case.id,
         summary=draft.summary,
@@ -71,6 +73,7 @@ def extract_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseE
             "memory_scope": case.memory_scope,
             "platform": case.platform,
             "script_tags": case.script_tags,
+            **draft.metadata,
         },
         evidence_type="case_insight",
         evidence_id=insight.id,

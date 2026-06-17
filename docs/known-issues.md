@@ -27,3 +27,6 @@
 - v1.6.5 adds a delivery reset script for clean handoff. For MySQL, the operator must create an
   external backup first because the script intentionally does not store database credentials or run
   `mysqldump` on the user's behalf.
+- v1.7.0 supports no-code growth through assistant and expert configuration, fed cases, feedback,
+  candidate Memory, and manual approval. It still does not auto-publish, ingest real platform
+  performance data, or automatically activate every extracted Memory.

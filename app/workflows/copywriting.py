@@ -79,7 +79,11 @@ class CopywritingWorkflow:
         spoiler_materials = [
             item.content for item in self._scripts.materials(script.id, spoiler_level="spoiler")
         ]
-        active_memories = self._growth.active_memories(assistant_id=request.assistant_id)
+        active_memories = self._growth.active_memories(
+            assistant_id=request.assistant_id,
+            topic=script.name,
+            content_type="script_copywriting",
+        )
         active_memory_texts = [item.content for item in active_memories]
         if assistant:
             forbidden_rules = "；".join(assistant.forbidden_rules) or "未设置"

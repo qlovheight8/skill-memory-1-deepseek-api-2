@@ -20,6 +20,9 @@ PAGES: list[tuple[str, str]] = [
     ("trash", "10. 回收站"),
 ]
 
+PAGES.insert(-1, ("training", "10. 助手训练面板"))
+PAGES[-1] = ("trash", "11. 回收站")
+
 
 @router.get("/", include_in_schema=False)
 @router.get("/ui", include_in_schema=False)
@@ -206,6 +209,18 @@ CONTENT = {
   <div id="inactiveMemoryList"></div>
 </section>
 """,
+    "training": r"""
+<section>
+  <h2>助手训练面板</h2>
+  <div class="notice">用于确认某个助手是否已经通过案例、记忆和反馈形成自己的写作特色。新增第三个助手后，先投喂案例、批准记忆，再到这里看训练进度。</div>
+  <div class="grid">
+    <div><label>助手 <span class="required">*</span></label><select id="trainingAssistantId" data-label="助手" required></select></div>
+    <div><label>&nbsp;</label><button id="loadTrainingBtn" onclick="loadTraining()">刷新训练面板</button></div>
+  </div>
+  <div id="pageStatus" class="status"></div>
+  <div id="trainingPanel"></div>
+</section>
+""",
     "trash": r"""
 <section>
   <h2>10. 回收站</h2>
@@ -302,9 +317,10 @@ SHELL = r"""
       if (apiKey) apiKey.value = localStorage.getItem("scriptCopywriterApiKey") || "";
       updateApiKeyStatus();
       if (["dashboard"].includes(page)) await loadDashboard();
-      if (["assistants","experts","cases","articles","memories"].includes(page)) await loadAssistants();
+      if (["assistants","experts","cases","articles","memories","training"].includes(page)) await loadAssistants();
       if (page === "cases") await loadCases();
       if (page === "memories") await loadMemories();
+      if (page === "training") await loadTraining();
       if (page === "trash") await loadTrash();
     }
 
@@ -419,7 +435,7 @@ SHELL = r"""
       }
       assistants = await request(`/api/v1/assistants${query.length ? `?${query.join("&")}` : ""}`);
       const options = [`<option value="">请选择助手</option>`].concat(assistants.map(item => `<option value="${item.id}">ID ${item.id} · ${escapeHtml(item.name)} · ${escapeHtml(item.platform)}</option>`)).join("");
-      ["expertAssistantId","caseAssistantId","articleAssistantId","memoryAssistantId"].forEach(id => {
+      ["expertAssistantId","caseAssistantId","articleAssistantId","memoryAssistantId","trainingAssistantId"].forEach(id => {
         const node = document.getElementById(id);
         if (!node) return;
         const previous = preferredId || node.value;
@@ -695,6 +711,31 @@ SHELL = r"""
     function valueOf(id) {
       const node = document.getElementById(id);
       return node ? String(node.value || "").trim() : "";
+    }
+
+    async function loadTraining() {
+      return withButton("loadTrainingBtn", "正在刷新训练面板...", async () => {
+        requireFields(["trainingAssistantId"]);
+        const data = await request(`/api/v1/admin/assistants/${valueOf("trainingAssistantId")}/training`);
+        renderTraining(data);
+      }, "训练面板已刷新。");
+    }
+
+    function renderTraining(data) {
+      const node = document.getElementById("trainingPanel");
+      if (!node) return;
+      const counts = data.counts || {};
+      const stats = Object.entries(counts).map(([k,v]) => `<div class="stat"><strong>${v}</strong><span>${escapeHtml(k)}</span></div>`).join("");
+      const memories = (data.top_memories || []).map(item => `<div class="card"><strong>记忆 ID ${item.id} · ${escapeHtml(item.memory_type)} · ${escapeHtml(item.scope)}</strong><p>${escapeHtml(item.content)}</p><p>专家：${item.expert_id || "-"} · 置信度：${item.confidence} · 证据数：${item.evidence_count}</p></div>`).join("") || "<p class='muted'>暂无已启用记忆。先投喂案例并批准候选记忆。</p>";
+      const generations = (data.recent_generations || []).map(item => `<div class="card"><strong>生成任务 ${item.id} · ${escapeHtml(item.content_type)} · ${escapeHtml(item.status)}</strong><p>专家：${item.writing_expert_id || "-"} · 主题：${escapeHtml(String(item.topic || "-"))}</p><p>使用记忆：${(item.memory_ids || []).join(", ") || "-"}</p></div>`).join("") || "<p class='muted'>暂无生成记录。</p>";
+      const usage = (data.memory_usage || []).map(item => `<span class="badge">记忆 ${item.memory_id}: ${item.use_count} 次</span>`).join("") || "<span class='muted'>暂无记忆使用记录。</span>";
+      node.innerHTML = `
+        <div class="notice"><strong>${escapeHtml(data.assistant_name)}</strong> · ${escapeHtml(data.platform)} · 状态：${escapeHtml(data.status)} · 训练阶段：${escapeHtml(data.training_status)} · 训练分：${data.readiness_score}/100</div>
+        <div class="stats">${stats}</div>
+        <h3>已启用核心记忆</h3>${memories}
+        <h3>最近生成</h3>${generations}
+        <h3>记忆使用次数</h3><p>${usage}</p>
+      `;
     }
 
     async function loadTrash() {

@@ -1,7 +1,7 @@
 from collections import Counter
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
@@ -25,6 +25,7 @@ from app.experts.schema import ExpertDefinition
 from app.schemas.admin import (
     AdminDashboardResponse,
     AdminExpertResponse,
+    AssistantTrainingSummaryResponse,
     BulkMemoryTransitionItem,
     BulkMemoryTransitionRequest,
     BulkMemoryTransitionResponse,
@@ -32,6 +33,7 @@ from app.schemas.admin import (
     ExpertRoutePreviewResponse,
     ExpertSignalSummary,
 )
+from app.services.training_service import TrainingService
 from app.version import __version__
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_api_key)])
@@ -57,6 +59,22 @@ def dashboard(db: Annotated[Session, Depends(get_db)]) -> AdminDashboardResponse
         memories_by_status=_group_count(db, MemoryItem.status, MemoryItem),
         expert_signals=_expert_signal_summaries(db),
     )
+
+
+@router.get(
+    "/assistants/{assistant_id}/training",
+    response_model=AssistantTrainingSummaryResponse,
+)
+def assistant_training_summary(
+    assistant_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> AssistantTrainingSummaryResponse:
+    try:
+        return AssistantTrainingSummaryResponse.model_validate(
+            TrainingService(db).assistant_summary(assistant_id)
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.post("/memories/bulk-transition", response_model=BulkMemoryTransitionResponse)

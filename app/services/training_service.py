@@ -1,0 +1,181 @@
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.database.models.assistant import WritingAssistant, WritingExpert
+from app.database.models.generation import GenerationTask
+from app.database.models.growth import MemoryItem, WritingCase
+
+
+@dataclass(frozen=True)
+class MemoryUsage:
+    memory_id: int
+    use_count: int
+
+
+class TrainingService:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def assistant_summary(self, assistant_id: int) -> dict[str, Any]:
+        assistant = self._session.get(WritingAssistant, assistant_id)
+        if not assistant:
+            raise ValueError(f"Assistant not found: {assistant_id}")
+
+        expert_count = self._count(WritingExpert, WritingExpert.assistant_id == assistant_id)
+        case_count = self._count(WritingCase, WritingCase.assistant_id == assistant_id)
+        memory_counts = self._memory_counts(assistant_id)
+        recent_tasks = self._recent_tasks(assistant_id)
+        memory_usage = self._memory_usage(assistant_id)
+        readiness_score = self._readiness_score(
+            case_count=case_count,
+            active_memories=memory_counts.get("active", 0),
+            expert_count=expert_count,
+            completed_tasks=len(recent_tasks),
+        )
+
+        return {
+            "assistant_id": assistant.id,
+            "assistant_name": assistant.name,
+            "platform": assistant.platform,
+            "status": assistant.status,
+            "readiness_score": readiness_score,
+            "training_status": self._training_status(readiness_score),
+            "counts": {
+                "experts": expert_count,
+                "cases": case_count,
+                "candidate_memories": memory_counts.get("candidate", 0),
+                "active_memories": memory_counts.get("active", 0),
+                "disabled_memories": memory_counts.get("disabled", 0),
+                "archived_memories": memory_counts.get("archived", 0),
+                "deleted_memories": memory_counts.get("deleted", 0),
+            },
+            "profile": {
+                "description": assistant.description,
+                "style_profile": assistant.style_profile,
+                "target_audience": assistant.target_audience,
+                "forbidden_rules": assistant.forbidden_rules,
+                "metadata_json": assistant.metadata_json,
+            },
+            "top_memories": self._top_memories(assistant_id),
+            "recent_generations": recent_tasks,
+            "memory_usage": [
+                {"memory_id": item.memory_id, "use_count": item.use_count}
+                for item in memory_usage[:10]
+            ],
+        }
+
+    def _count(self, model: type[Any], *conditions: Any) -> int:
+        statement = select(func.count()).select_from(model)
+        for condition in conditions:
+            statement = statement.where(condition)
+        return int(self._session.scalar(statement) or 0)
+
+    def _memory_counts(self, assistant_id: int) -> dict[str, int]:
+        rows = self._session.execute(
+            select(MemoryItem.status, func.count())
+            .where(MemoryItem.assistant_id == assistant_id)
+            .group_by(MemoryItem.status)
+        ).all()
+        return {str(status): int(count) for status, count in rows}
+
+    def _top_memories(self, assistant_id: int) -> list[dict[str, Any]]:
+        memories = list(
+            self._session.scalars(
+                select(MemoryItem)
+                .where(MemoryItem.assistant_id == assistant_id)
+                .where(MemoryItem.status == "active")
+                .order_by(
+                    MemoryItem.confidence.desc(),
+                    MemoryItem.evidence_count.desc(),
+                    MemoryItem.id.desc(),
+                )
+                .limit(8)
+            )
+        )
+        return [
+            {
+                "id": item.id,
+                "expert_id": item.expert_id,
+                "scope": item.scope,
+                "memory_type": item.memory_type,
+                "confidence": item.confidence,
+                "evidence_count": item.evidence_count,
+                "content": item.content,
+                "metadata_json": item.metadata_json,
+            }
+            for item in memories
+        ]
+
+    def _recent_tasks(self, assistant_id: int) -> list[dict[str, Any]]:
+        tasks = list(
+            self._session.scalars(
+                select(GenerationTask)
+                .where(GenerationTask.assistant_id == assistant_id)
+                .order_by(GenerationTask.id.desc())
+                .limit(8)
+            )
+        )
+        return [
+            {
+                "id": item.id,
+                "status": item.status,
+                "content_type": item.content_type,
+                "writing_expert_id": item.writing_expert_id,
+                "memory_ids": self._trace_memory_ids(item.trace),
+                "topic": item.trace.get("topic") if isinstance(item.trace, dict) else None,
+                "created_at": item.created_at,
+            }
+            for item in tasks
+        ]
+
+    def _memory_usage(self, assistant_id: int) -> list[MemoryUsage]:
+        usage: dict[int, int] = {}
+        tasks = self._session.scalars(
+            select(GenerationTask).where(GenerationTask.assistant_id == assistant_id)
+        )
+        for task in tasks:
+            for memory_id in self._trace_memory_ids(task.trace):
+                usage[memory_id] = usage.get(memory_id, 0) + 1
+        return [
+            MemoryUsage(memory_id=memory_id, use_count=count)
+            for memory_id, count in sorted(usage.items(), key=lambda item: (-item[1], item[0]))
+        ]
+
+    def _trace_memory_ids(self, trace: object) -> list[int]:
+        if not isinstance(trace, dict):
+            return []
+        raw_memory_ids = trace.get("memory_ids", [])
+        if not isinstance(raw_memory_ids, list):
+            return []
+        result: list[int] = []
+        for item in raw_memory_ids:
+            if isinstance(item, int):
+                result.append(item)
+            elif isinstance(item, str) and item.isdigit():
+                result.append(int(item))
+        return result
+
+    def _readiness_score(
+        self,
+        *,
+        case_count: int,
+        active_memories: int,
+        expert_count: int,
+        completed_tasks: int,
+    ) -> int:
+        score = 0
+        score += min(35, case_count * 7)
+        score += min(35, active_memories * 7)
+        score += min(15, expert_count * 5)
+        score += min(15, completed_tasks * 3)
+        return min(score, 100)
+
+    def _training_status(self, readiness_score: int) -> str:
+        if readiness_score >= 75:
+            return "trained"
+        if readiness_score >= 35:
+            return "training"
+        return "new"
