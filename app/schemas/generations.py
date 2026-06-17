@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 class GenerationRequest(BaseModel):
     script_name: str = Field(min_length=1, max_length=128)
+    assistant_id: int | None = None
     platform: Literal["douyin"] = "douyin"
     user_instruction: str | None = None
     expert_id: str | None = None

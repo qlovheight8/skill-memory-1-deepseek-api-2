@@ -46,10 +46,12 @@ def create_feedback(
             metadata_json=preference.metadata,
             evidence_type="feedback_diff",
             evidence_id=feedback.id,
+            assistant_id=content.task.assistant_id,
             note="从用户修改前后差异提取的候选偏好，单次反馈不会自动启用",
         )
     repository.add_style_signal(
         generated_content_id=content.id,
+        assistant_id=content.task.assistant_id,
         expert_id=content.task.selected_expert_id,
         expert_version=content.task.selected_expert_version,
         rating=payload.rating,

@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.2.0 - Multi Assistant Spaces
+
+- Added configurable writing assistants for platform-specific workspaces.
+- Added assistant-scoped case feeding, memory extraction, active memory retrieval, generation
+  traces, feedback memories, and style signals.
+- Added assistant management API under `/api/v1/assistants`.
+- Extended the minimal `/ui` dashboard with assistant creation and assistant-scoped case feeding.
+- Added migration `0006` for assistant spaces and isolation columns.
+
 ## v1.1.0 - Minimal Human Testing UI
 
 - Added a lightweight `/ui` browser dashboard for human testing.

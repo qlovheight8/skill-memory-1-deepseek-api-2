@@ -11,6 +11,9 @@ class GenerationTask(Base):
     __tablename__ = "generation_tasks"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    assistant_id: Mapped[int | None] = mapped_column(
+        ForeignKey("writing_assistants.id"), index=True, nullable=True
+    )
     script_id: Mapped[int] = mapped_column(ForeignKey("scripts.id"), index=True, nullable=False)
     platform: Mapped[str] = mapped_column(String(32), nullable=False)
     user_instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -68,6 +71,9 @@ class StyleSignal(Base):
     __tablename__ = "style_signals"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    assistant_id: Mapped[int | None] = mapped_column(
+        ForeignKey("writing_assistants.id"), index=True, nullable=True
+    )
     generated_content_id: Mapped[int] = mapped_column(
         ForeignKey("generated_contents.id"), index=True, nullable=False
     )

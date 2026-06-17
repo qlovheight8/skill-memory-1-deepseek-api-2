@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.api.security import require_api_key
+from app.database.models.assistant import WritingAssistant
 from app.database.models.generation import (
     ContentFeedback,
     GeneratedContent,
@@ -41,6 +42,7 @@ def dashboard(db: Annotated[Session, Depends(get_db)]) -> AdminDashboardResponse
     return AdminDashboardResponse(
         version=__version__,
         counts={
+            "assistants": _count_rows(db, WritingAssistant),
             "scripts": _count_rows(db, Script),
             "cases": _count_rows(db, WritingCase),
             "generation_tasks": _count_rows(db, GenerationTask),

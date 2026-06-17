@@ -38,6 +38,7 @@ REQUIRED_TABLES = {
     "retrieval_documents",
     "generation_sources",
     "style_signals",
+    "writing_assistants",
 }
 
 
@@ -91,6 +92,7 @@ def run_local_checks() -> list[Check]:
         ready = client.get("/health/ready")
         dashboard = client.get("/api/v1/admin/dashboard", headers=headers)
         experts = client.get("/api/v1/admin/experts", headers=headers)
+        assistants = client.get("/api/v1/assistants", headers=headers)
         route_preview = client.post(
             "/api/v1/admin/experts/route-preview",
             json={"requested_expert_id": "comedy"},
@@ -100,6 +102,7 @@ def run_local_checks() -> list[Check]:
     checks.append(Check("health_ready", ready.status_code == 200, ready.status_code))
     checks.append(Check("admin_dashboard", dashboard.status_code == 200, dashboard.status_code))
     checks.append(Check("admin_experts", experts.status_code == 200, experts.status_code))
+    checks.append(Check("assistants_api", assistants.status_code == 200, assistants.status_code))
     checks.append(
         Check(
             "expert_route_preview",

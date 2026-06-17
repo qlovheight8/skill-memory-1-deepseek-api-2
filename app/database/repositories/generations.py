@@ -17,6 +17,7 @@ class GenerationRepository:
         self,
         *,
         script_id: int,
+        assistant_id: int | None,
         platform: str,
         user_instruction: str | None,
         expert_id: str,
@@ -24,6 +25,7 @@ class GenerationRepository:
         trace: dict[str, object],
     ) -> GenerationTask:
         task = GenerationTask(
+            assistant_id=assistant_id,
             script_id=script_id,
             platform=platform,
             user_instruction=user_instruction,
@@ -78,6 +80,7 @@ class GenerationRepository:
         self,
         *,
         generated_content_id: int,
+        assistant_id: int | None,
         expert_id: str,
         expert_version: str,
         rating: str,
@@ -86,6 +89,7 @@ class GenerationRepository:
     ) -> StyleSignal:
         signal_type, weight = self._signal_from_rating(rating)
         signal = StyleSignal(
+            assistant_id=assistant_id,
             generated_content_id=generated_content_id,
             expert_id=expert_id,
             expert_version=expert_version,

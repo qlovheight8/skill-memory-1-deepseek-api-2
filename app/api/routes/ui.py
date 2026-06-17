@@ -178,6 +178,8 @@ HTML = r"""
     <nav>
       <a href="#settings">1. 连接设置</a>
       <a href="#dashboard">2. 首页看板</a>
+      <a href="#assistants">3. 助手管理</a>
+      <a href="#cases">4. 案例投喂</a>
       <a href="#scripts">3. 剧本管理</a>
       <a href="#materials">4. 添加资料</a>
       <a href="#generate">5. 文案生成</a>
@@ -204,9 +206,46 @@ HTML = r"""
         <div id="expertSignals"></div>
       </section>
 
+      <section id="assistants">
+        <h2>3. 助手管理</h2>
+        <div class="grid">
+          <div>
+            <label>助手名称</label>
+            <input id="assistantName" placeholder="例如：今日头条文章写作助手" />
+          </div>
+          <div>
+            <label>平台</label>
+            <input id="assistantPlatform" placeholder="toutiao / baijiahao / wechat_mp" />
+          </div>
+        </div>
+        <div class="grid">
+          <div>
+            <label>默认字数</label>
+            <input id="assistantWordCount" type="number" value="1200" />
+          </div>
+          <div>
+            <label>目标读者</label>
+            <input id="assistantAudience" placeholder="例如：关注AI和副业的普通读者" />
+          </div>
+        </div>
+        <label>风格描述</label>
+        <textarea id="assistantStyle" placeholder="例如：观点鲜明，段落短，开头给冲突，适合信息流阅读。"></textarea>
+        <label>禁忌表达，用英文逗号分隔</label>
+        <input id="assistantForbidden" placeholder="标题党过猛,虚假承诺,绝对化表达" />
+        <button onclick="createAssistant()">创建助手</button>
+        <button class="secondary" onclick="loadAssistants()">刷新助手列表</button>
+        <h3>当前助手</h3>
+        <select id="currentAssistantId" onchange="selectAssistantFromDropdown()"></select>
+        <div id="assistantList"></div>
+      </section>
+
       <section id="scripts">
         <h2>3. 剧本管理</h2>
         <div class="grid">
+          <div>
+            <label>所属助手</label>
+            <select id="caseAssistantId"></select>
+          </div>
           <div>
             <label>剧本名</label>
             <input id="scriptName" placeholder="例如：童话镇" />
@@ -222,6 +261,34 @@ HTML = r"""
         <button class="secondary" onclick="loadScripts()">刷新剧本列表</button>
         <h3>剧本列表</h3>
         <div id="scriptList"></div>
+      </section>
+
+      <section id="cases">
+        <h2>4. 案例投喂</h2>
+        <div class="notice">这里投喂的是长期成长案例。请选择助手后再投喂，系统提炼出的候选记忆只属于这个助手。</div>
+        <div class="grid">
+          <div>
+            <label>所属助手</label>
+            <select id="feedAssistantId"></select>
+          </div>
+          <div>
+            <label>平台</label>
+            <input id="casePlatform" placeholder="toutiao / baijiahao / wechat_mp" />
+          </div>
+        </div>
+        <label>案例标题</label>
+        <input id="caseTitle" placeholder="例如：今日头条爆款案例1" />
+        <label>案例标签，用英文逗号分隔</label>
+        <input id="caseTags" placeholder="热点,观点,强开头" />
+        <label>案例质量分 0-10</label>
+        <input id="caseQuality" type="number" value="9" />
+        <label>案例正文</label>
+        <textarea id="caseContent" placeholder="把优秀文章或差评文章粘贴到这里。"></textarea>
+        <button onclick="createCase()">保存案例</button>
+        <button onclick="createCaseAndExtract()">保存并提炼候选记忆</button>
+        <button class="secondary" onclick="loadCases()">刷新当前助手案例</button>
+        <h3>案例列表</h3>
+        <div id="caseList"></div>
       </section>
 
       <section id="materials">
@@ -250,6 +317,10 @@ HTML = r"""
       <section id="generate">
         <h2>5. 文案生成</h2>
         <div class="grid">
+          <div>
+            <label>写作助手</label>
+            <select id="genAssistantId"></select>
+          </div>
           <div>
             <label>剧本名</label>
             <input id="genScriptName" placeholder="例如：童话镇" />
@@ -338,12 +409,15 @@ HTML = r"""
     const apiKeyInput = document.getElementById("apiKey");
     const apiKeyStatus = document.getElementById("apiKeyStatus");
     let latestVariants = [];
+    let assistants = [];
 
     function init() {
       apiKeyInput.value = localStorage.getItem("scriptCopywriterApiKey") || "";
       updateApiKeyStatus();
+      loadAssistants();
       loadDashboard();
       loadScripts();
+      loadCases();
       loadCandidateMemories();
     }
 
@@ -374,6 +448,11 @@ HTML = r"""
       return document.getElementById(id).value.split(",").map(x => x.trim()).filter(Boolean);
     }
 
+    function selectedAssistantId() {
+      const value = document.getElementById("currentAssistantId")?.value || "";
+      return value ? Number(value) : null;
+    }
+
     async function request(path, options = {}) {
       const response = await fetch(path, {
         ...options,
@@ -402,8 +481,113 @@ HTML = r"""
       }
     }
 
+    async function createAssistant() {
+      const payload = {
+        name: document.getElementById("assistantName").value.trim(),
+        platform: document.getElementById("assistantPlatform").value.trim(),
+        default_word_count: Number(document.getElementById("assistantWordCount").value || 1200),
+        target_audience: document.getElementById("assistantAudience").value.trim() || null,
+        style_profile: document.getElementById("assistantStyle").value.trim() || null,
+        forbidden_rules: tagsFromInput("assistantForbidden"),
+      };
+      const data = await request("/api/v1/assistants", {method: "POST", body: JSON.stringify(payload)});
+      await loadAssistants(data.id);
+      await loadDashboard();
+    }
+
+    async function loadAssistants(preferredId = null) {
+      assistants = await request("/api/v1/assistants");
+      const options = [`<option value="">不指定助手（旧全局模式）</option>`].concat(
+        assistants.map(item => `<option value="${item.id}">ID ${item.id} · ${escapeHtml(item.name)} · ${escapeHtml(item.platform)}</option>`)
+      ).join("");
+      ["currentAssistantId", "caseAssistantId", "genAssistantId", "feedAssistantId"].forEach(id => {
+        const node = document.getElementById(id);
+        if (!node) return;
+        const previous = preferredId || node.value;
+        node.innerHTML = options;
+        if (previous) node.value = String(previous);
+      });
+      renderAssistants();
+    }
+
+    function renderAssistants() {
+      document.getElementById("assistantList").innerHTML = assistants.map(item => `
+        <div class="card">
+          <strong>ID ${item.id} · ${escapeHtml(item.name)}</strong>
+          <p>平台：${escapeHtml(item.platform)} · 默认字数：${item.default_word_count}</p>
+          <p>${escapeHtml(item.style_profile || "未设置风格")}</p>
+          <button class="secondary" onclick="selectAssistant(${item.id})">选择这个助手</button>
+        </div>
+      `).join("") || "<p class='muted'>暂无助手。先创建今日头条、百家号或公众号助手。</p>";
+    }
+
+    function selectAssistant(id) {
+      ["currentAssistantId", "caseAssistantId", "genAssistantId", "feedAssistantId"].forEach(field => {
+        const node = document.getElementById(field);
+        if (node) node.value = String(id);
+      });
+      loadCandidateMemories();
+    }
+
+    function selectAssistantFromDropdown() {
+      const id = selectedAssistantId();
+      ["caseAssistantId", "genAssistantId", "feedAssistantId"].forEach(field => {
+        const node = document.getElementById(field);
+        if (node) node.value = id ? String(id) : "";
+      });
+      loadCandidateMemories();
+      loadCases();
+    }
+
+    async function createCase() {
+      const payload = casePayload();
+      const data = await request("/api/v1/cases", {method: "POST", body: JSON.stringify(payload)});
+      await loadCases();
+      await loadDashboard();
+      return data;
+    }
+
+    async function createCaseAndExtract() {
+      const data = await createCase();
+      await request(`/api/v1/cases/${data.id}/extract`, {method: "POST", body: "{}"});
+      await loadCandidateMemories();
+      await loadDashboard();
+    }
+
+    function casePayload() {
+      return {
+        assistant_id: document.getElementById("feedAssistantId").value ? Number(document.getElementById("feedAssistantId").value) : null,
+        title: document.getElementById("caseTitle").value.trim(),
+        content: document.getElementById("caseContent").value.trim(),
+        platform: document.getElementById("casePlatform").value.trim() || "custom",
+        script_tags: tagsFromInput("caseTags"),
+        quality_score: document.getElementById("caseQuality").value ? Number(document.getElementById("caseQuality").value) : null,
+      };
+    }
+
+    async function loadCases() {
+      const assistantId = document.getElementById("feedAssistantId")?.value || selectedAssistantId();
+      const suffix = assistantId ? `?assistant_id=${assistantId}` : "";
+      const cases = await request(`/api/v1/cases${suffix}`);
+      document.getElementById("caseList").innerHTML = cases.map(item => `
+        <div class="card">
+          <strong>ID ${item.id} · ${escapeHtml(item.title)}</strong>
+          <p>助手 ID：${item.assistant_id || "全局"} · 平台：${escapeHtml(item.platform)} · 质量分：${item.quality_score ?? "-"}</p>
+          <p>${(item.script_tags || []).map(t => `<span class="badge">${escapeHtml(t)}</span>`).join("")}</p>
+          <button class="secondary" onclick="extractCase(${item.id})">提炼候选记忆</button>
+        </div>
+      `).join("") || "<p class='muted'>当前助手暂无案例。</p>";
+    }
+
+    async function extractCase(id) {
+      await request(`/api/v1/cases/${id}/extract`, {method: "POST", body: "{}"});
+      await loadCandidateMemories();
+      await loadDashboard();
+    }
+
     async function createScript() {
       const payload = {
+        assistant_id: document.getElementById("caseAssistantId").value ? Number(document.getElementById("caseAssistantId").value) : null,
         name: document.getElementById("scriptName").value.trim(),
         summary: document.getElementById("scriptSummary").value.trim(),
         tags: tagsFromInput("scriptTags"),
@@ -441,6 +625,7 @@ HTML = r"""
       const expert = document.getElementById("expertId").value;
       const payload = {
         script_name: document.getElementById("genScriptName").value.trim(),
+        assistant_id: document.getElementById("genAssistantId").value ? Number(document.getElementById("genAssistantId").value) : null,
         platform: "douyin",
         user_instruction: document.getElementById("instruction").value.trim(),
         expert_id: expert || null,
@@ -489,7 +674,9 @@ HTML = r"""
     }
 
     async function loadCandidateMemories() {
-      const memories = await request("/api/v1/memories?status=candidate");
+      const assistantId = selectedAssistantId();
+      const suffix = assistantId ? `&assistant_id=${assistantId}` : "";
+      const memories = await request(`/api/v1/memories?status=candidate${suffix}`);
       document.getElementById("memoryList").innerHTML = memories.map(item => `<div class="card"><strong>记忆 ID ${item.id} · ${item.memory_type}</strong><p>${escapeHtml(item.content)}</p><p>置信度：${item.confidence} · 证据数：${item.evidence_count}</p><button class="good" onclick="transitionMemory(${item.id}, 'approve')">批准</button><button class="bad" onclick="transitionMemory(${item.id}, 'reject')">拒绝</button><button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button></div>`).join("") || "<p class='muted'>暂无候选记忆。</p>";
     }
 

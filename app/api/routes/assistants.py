@@ -1,0 +1,69 @@
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.api.security import require_api_key
+from app.database.repositories.assistants import AssistantRepository
+from app.database.session import get_db
+from app.schemas.assistants import (
+    WritingAssistantCreate,
+    WritingAssistantResponse,
+    WritingAssistantUpdate,
+)
+
+router = APIRouter(
+    prefix="/assistants",
+    tags=["assistants"],
+    dependencies=[Depends(require_api_key)],
+)
+
+
+@router.post("", response_model=WritingAssistantResponse, status_code=status.HTTP_201_CREATED)
+def create_assistant(
+    payload: WritingAssistantCreate,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingAssistantResponse:
+    repository = AssistantRepository(db)
+    if repository.get_by_name(payload.name):
+        raise HTTPException(status_code=409, detail="Assistant name already exists")
+    return WritingAssistantResponse.model_validate(repository.create(payload))
+
+
+@router.get("", response_model=list[WritingAssistantResponse])
+def list_assistants(
+    db: Annotated[Session, Depends(get_db)],
+    status: Annotated[str | None, Query()] = None,
+) -> list[WritingAssistantResponse]:
+    return [
+        WritingAssistantResponse.model_validate(item)
+        for item in AssistantRepository(db).list_all(status=status)
+    ]
+
+
+@router.get("/{assistant_id}", response_model=WritingAssistantResponse)
+def get_assistant(
+    assistant_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingAssistantResponse:
+    item = AssistantRepository(db).get(assistant_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Assistant not found")
+    return WritingAssistantResponse.model_validate(item)
+
+
+@router.patch("/{assistant_id}", response_model=WritingAssistantResponse)
+def update_assistant(
+    assistant_id: int,
+    payload: WritingAssistantUpdate,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingAssistantResponse:
+    repository = AssistantRepository(db)
+    if payload.name:
+        existing = repository.get_by_name(payload.name)
+        if existing and existing.id != assistant_id:
+            raise HTTPException(status_code=409, detail="Assistant name already exists")
+    item = repository.update(assistant_id, payload)
+    if not item:
+        raise HTTPException(status_code=404, detail="Assistant not found")
+    return WritingAssistantResponse.model_validate(item)

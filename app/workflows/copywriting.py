@@ -2,6 +2,7 @@ from sqlalchemy.orm import Session
 
 from app.agents.reviewer import ReviewerAgent
 from app.agents.writer import WriterAgent
+from app.database.repositories.assistants import AssistantRepository
 from app.database.repositories.generations import GenerationRepository
 from app.database.repositories.growth import GrowthRepository
 from app.database.repositories.retrieval import RetrievalRepository
@@ -27,6 +28,7 @@ class CopywritingWorkflow:
         search_provider: WebSearchProvider | None = None,
     ) -> None:
         self._session = session
+        self._assistants = AssistantRepository(session)
         self._scripts = ScriptRepository(session)
         self._generations = GenerationRepository(session)
         self._growth = GrowthRepository(session)
@@ -39,6 +41,11 @@ class CopywritingWorkflow:
         script = self._scripts.get_by_name(request.script_name)
         if not script:
             raise ValueError(f"Script not found: {request.script_name}")
+        assistant = None
+        if request.assistant_id is not None:
+            assistant = self._assistants.get(request.assistant_id)
+            if not assistant:
+                raise ValueError(f"Assistant not found: {request.assistant_id}")
 
         selection = select_expert(script.tags, request.user_instruction, request.expert_id)
         skill_name = "douyin_copywriting"
@@ -70,9 +77,22 @@ class CopywritingWorkflow:
         spoiler_materials = [
             item.content for item in self._scripts.materials(script.id, spoiler_level="spoiler")
         ]
-        active_memories = self._growth.active_memories()
+        active_memories = self._growth.active_memories(assistant_id=request.assistant_id)
         active_memory_texts = [item.content for item in active_memories]
+        if assistant:
+            forbidden_rules = "；".join(assistant.forbidden_rules) or "未设置"
+            active_memory_texts.insert(
+                0,
+                (
+                    f"写作助手：{assistant.name}；平台：{assistant.platform}；"
+                    f"默认字数：{assistant.default_word_count}；"
+                    f"目标读者：{assistant.target_audience or '未设置'}；"
+                    f"风格：{assistant.style_profile or '未设置'}；"
+                    f"禁忌：{forbidden_rules}"
+                ),
+            )
         trace: dict[str, object] = {
+            "assistant_id": request.assistant_id,
             "expert_id": selection.expert.id,
             "expert_version": selection.expert.version,
             "skill": skill_name,
@@ -85,6 +105,7 @@ class CopywritingWorkflow:
         }
         task = self._generations.create_task(
             script_id=script.id,
+            assistant_id=request.assistant_id,
             platform=request.platform,
             user_instruction=request.user_instruction,
             expert_id=selection.expert.id,

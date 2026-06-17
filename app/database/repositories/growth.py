@@ -25,8 +25,11 @@ class GrowthRepository:
     def get_case(self, case_id: int) -> WritingCase | None:
         return self._session.get(WritingCase, case_id)
 
-    def list_cases(self) -> list[WritingCase]:
-        return list(self._session.scalars(select(WritingCase).order_by(WritingCase.id.desc())))
+    def list_cases(self, assistant_id: int | None = None) -> list[WritingCase]:
+        statement = select(WritingCase)
+        if assistant_id is not None:
+            statement = statement.where(WritingCase.assistant_id == assistant_id)
+        return list(self._session.scalars(statement.order_by(WritingCase.id.desc())))
 
     def create_insight(
         self,
@@ -67,8 +70,10 @@ class GrowthRepository:
         evidence_id: int,
         note: str | None = None,
         scope: str = "store",
+        assistant_id: int | None = None,
     ) -> MemoryItem:
         item = MemoryItem(
+            assistant_id=assistant_id,
             memory_type=memory_type,
             scope=scope,
             content=content,
@@ -100,14 +105,20 @@ class GrowthRepository:
         self._session.refresh(item)
         return item
 
-    def list_memories(self, status: str | None = None) -> list[MemoryItem]:
+    def list_memories(
+        self,
+        status: str | None = None,
+        assistant_id: int | None = None,
+    ) -> list[MemoryItem]:
         statement = select(MemoryItem)
         if status:
             statement = statement.where(MemoryItem.status == status)
+        if assistant_id is not None:
+            statement = statement.where(MemoryItem.assistant_id == assistant_id)
         return list(self._session.scalars(statement.order_by(MemoryItem.id.desc())))
 
-    def active_memories(self) -> list[MemoryItem]:
-        return self.list_memories(status="active")
+    def active_memories(self, assistant_id: int | None = None) -> list[MemoryItem]:
+        return self.list_memories(status="active", assistant_id=assistant_id)
 
     def get_memory(self, memory_id: int) -> MemoryItem | None:
         return self._session.get(MemoryItem, memory_id)

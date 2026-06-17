@@ -15,10 +15,14 @@ router = APIRouter(prefix="/memories", tags=["memories"], dependencies=[Depends(
 def list_memories(
     db: Annotated[Session, Depends(get_db)],
     status: Annotated[MemoryStatus | None, Query()] = None,
+    assistant_id: Annotated[int | None, Query()] = None,
 ) -> list[MemoryResponse]:
     return [
         MemoryResponse.model_validate(item)
-        for item in GrowthRepository(db).list_memories(status=status)
+        for item in GrowthRepository(db).list_memories(
+            status=status,
+            assistant_id=assistant_id,
+        )
     ]
 
 

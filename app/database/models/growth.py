@@ -11,6 +11,9 @@ class WritingCase(Base):
     __tablename__ = "writing_cases"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    assistant_id: Mapped[int | None] = mapped_column(
+        ForeignKey("writing_assistants.id"), index=True, nullable=True
+    )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     platform: Mapped[str] = mapped_column(String(32), nullable=False, default="douyin")
@@ -46,6 +49,9 @@ class MemoryItem(Base):
     __tablename__ = "memory_items"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
+    assistant_id: Mapped[int | None] = mapped_column(
+        ForeignKey("writing_assistants.id"), index=True, nullable=True
+    )
     memory_type: Mapped[str] = mapped_column(String(64), nullable=False)
     scope: Mapped[str] = mapped_column(String(64), nullable=False, default="store")
     content: Mapped[str] = mapped_column(Text, nullable=False)
