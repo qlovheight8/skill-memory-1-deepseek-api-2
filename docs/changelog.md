@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.6.5 - Delivery Database Reset
+
+- Added a guarded delivery reset script for preparing a clean customer database while preserving
+  schema, migrations, code, and environment configuration.
+- The reset supports dry-run counts, explicit confirmation, SQLite auto-backup, MySQL backup
+  acknowledgement, ordered dependency-safe deletion, and identity counter reset.
+- Added delivery reset documentation and regression coverage for clearing all business data.
+
 ## v1.6.4 - Memory Permanent Cleanup
 
 - Allowed permanent deletion of soft-deleted Memory records when the only dependencies are their

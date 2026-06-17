@@ -24,3 +24,6 @@
   to preserve traceability.
 - v1.6.4 permits permanent deletion of mistaken Memory records with only their own evidence and
   lifecycle history, but Memory referenced by a generation task trace remains blocked.
+- v1.6.5 adds a delivery reset script for clean handoff. For MySQL, the operator must create an
+  external backup first because the script intentionally does not store database credentials or run
+  `mysqldump` on the user's behalf.
