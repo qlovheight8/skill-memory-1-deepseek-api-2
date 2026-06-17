@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.6.1 - Article Output Parsing Resilience
+
+- Fixed assistant-based content generation failing with `Article writer returned invalid structured
+  output` when the LLM returned fenced JSON, Chinese field names, or simple title/body text instead
+  of strict raw JSON.
+- Added regression coverage for Markdown-style and fenced JSON article outputs.
+
 ## v1.6.0 - Memory And Expert Governance
 
 - Added assistant and expert active-status enforcement before generation, so disabled, archived,

@@ -1,4 +1,5 @@
 import json
+import re
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
@@ -21,6 +22,119 @@ from app.tools.web_search import DisabledSearchProvider, WebSearchProvider
 class ArticleDraft(BaseModel):
     titles: list[str] = Field(min_length=1)
     content: str = Field(min_length=1)
+
+
+def parse_article_draft(raw_content: str) -> ArticleDraft:
+    candidates = [raw_content]
+    fenced = re.findall(r"```(?:json)?\s*(.*?)```", raw_content, flags=re.DOTALL | re.IGNORECASE)
+    candidates.extend(fenced)
+    extracted = _extract_first_json_object(raw_content)
+    if extracted:
+        candidates.append(extracted)
+
+    for candidate in candidates:
+        try:
+            payload = json.loads(candidate.strip())
+        except json.JSONDecodeError:
+            continue
+        normalized = _normalize_article_payload(payload)
+        if normalized:
+            return ArticleDraft.model_validate(normalized)
+
+    markdown_payload = _parse_markdown_article(raw_content)
+    if markdown_payload:
+        return ArticleDraft.model_validate(markdown_payload)
+
+    raise LLMProviderError("Article writer returned invalid structured output")
+
+
+def _extract_first_json_object(value: str) -> str | None:
+    start = value.find("{")
+    if start < 0:
+        return None
+    depth = 0
+    in_string = False
+    escape = False
+    for index, char in enumerate(value[start:], start=start):
+        if escape:
+            escape = False
+            continue
+        if char == "\\":
+            escape = True
+            continue
+        if char == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return value[start : index + 1]
+    return None
+
+
+def _normalize_article_payload(payload: object) -> dict[str, object] | None:
+    if not isinstance(payload, dict):
+        return None
+    title_value = (
+        payload.get("titles")
+        or payload.get("title")
+        or payload.get("标题")
+        or payload.get("候选标题")
+    )
+    content_value = (
+        payload.get("content")
+        or payload.get("body")
+        or payload.get("article")
+        or payload.get("text")
+        or payload.get("正文")
+        or payload.get("文案")
+    )
+    if not title_value or not content_value:
+        return None
+    if isinstance(title_value, str):
+        titles = [title_value]
+    elif isinstance(title_value, list):
+        titles = [str(item) for item in title_value if str(item).strip()]
+    else:
+        titles = [str(title_value)]
+    return {"titles": titles, "content": str(content_value)}
+
+
+def _parse_markdown_article(value: str) -> dict[str, object] | None:
+    lines = [line.strip() for line in value.splitlines() if line.strip()]
+    if not lines:
+        return None
+    title = ""
+    body_start = 0
+    for index, line in enumerate(lines[:5]):
+        normalized = line.lstrip("#").strip()
+        if normalized.startswith(("标题：", "标题:", "题目：", "题目:")):
+            title = (
+                normalized.split("：", 1)[-1]
+                if "：" in normalized
+                else normalized.split(":", 1)[-1]
+            )
+            body_start = index + 1
+            break
+    if not title:
+        title = lines[0].lstrip("#").strip()
+        body_start = 1
+    body_lines = lines[body_start:] or lines
+    content = "\n".join(
+        line.split("：", 1)[-1].strip()
+        if line.startswith(("正文：", "文案："))
+        else line.split(":", 1)[-1].strip()
+        if line.startswith(("正文:", "文案:"))
+        else line
+        for line in body_lines
+    ).strip()
+    if not title or not content:
+        return None
+    return {"titles": [title], "content": content}
 
 
 class ArticleWorkflow:
@@ -265,6 +379,6 @@ class ArticleWorkflow:
             ]
         )
         try:
-            return ArticleDraft.model_validate_json(result.content)
-        except ValidationError as exc:
+            return parse_article_draft(result.content)
+        except (ValidationError, LLMProviderError) as exc:
             raise LLMProviderError("Article writer returned invalid structured output") from exc

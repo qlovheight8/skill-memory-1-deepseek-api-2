@@ -43,6 +43,27 @@ class CapturingArticleLLM:
         )
 
 
+class MarkdownArticleLLM:
+    async def chat(self, messages: list[ChatMessage]) -> ChatResult:
+        return ChatResult(
+            content="标题：问米恐怖文案\n正文：你以为问的是米，其实问的是心里最不敢说出口的秘密。",
+            model="fake",
+        )
+
+
+class FencedJsonArticleLLM:
+    async def chat(self, messages: list[ChatMessage]) -> ChatResult:
+        return ChatResult(
+            content=(
+                "好的，以下是结果：\n"
+                "```json\n"
+                '{"标题": "问米沉浸式恐怖体验", "正文": "灯一暗，米粒落下，所有人都开始沉默。"}\n'
+                "```"
+            ),
+            model="fake",
+        )
+
+
 class FailingSearchProvider:
     name = "failing"
 
@@ -157,6 +178,46 @@ def test_article_generation_uses_assistant_and_expert_memories(tmp_path: Path) -
     assert task.script_id is None
     assert task.content_type == "article"
     assert task.writing_expert_id == expert.id
+
+
+def test_article_generation_accepts_markdown_or_fenced_json_output(tmp_path: Path) -> None:
+    session = create_session(tmp_path)
+    assistant = AssistantRepository(session).create(
+        WritingAssistantCreate(name="剧本杀抖音助手", platform="script_kill")
+    )
+    expert = ExpertRepository(session).create(
+        WritingExpertCreate(
+            assistant_id=assistant.id,
+            name="恐怖类文案专家",
+            expert_type="horror_script",
+        )
+    )
+
+    markdown_result = asyncio.run(
+        ArticleWorkflow(session, MarkdownArticleLLM()).run(
+            ArticleGenerationRequest(
+                assistant_id=assistant.id,
+                expert_id=expert.id,
+                topic="《问米》",
+                word_count=400,
+            )
+        )
+    )
+    assert markdown_result.titles == ["问米恐怖文案"]
+    assert "最不敢说出口" in markdown_result.content
+
+    fenced_result = asyncio.run(
+        ArticleWorkflow(session, FencedJsonArticleLLM()).run(
+            ArticleGenerationRequest(
+                assistant_id=assistant.id,
+                expert_id=expert.id,
+                topic="《问米》",
+                word_count=400,
+            )
+        )
+    )
+    assert fenced_result.titles == ["问米沉浸式恐怖体验"]
+    assert "米粒落下" in fenced_result.content
 
 
 def test_inactive_assistant_or_expert_cannot_generate(tmp_path: Path) -> None:
