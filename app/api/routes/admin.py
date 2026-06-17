@@ -1,7 +1,7 @@
 from collections import Counter
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from sqlalchemy.sql.elements import ColumnElement
@@ -33,6 +33,8 @@ from app.schemas.admin import (
     ExpertRoutePreviewResponse,
     ExpertSignalSummary,
 )
+from app.schemas.memories import MemoryGovernanceResponse, MemoryStatus
+from app.services.memory_governance import MemoryGovernanceService
 from app.services.training_service import TrainingService
 from app.version import __version__
 
@@ -75,6 +77,23 @@ def assistant_training_summary(
         )
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/memories/governance", response_model=list[MemoryGovernanceResponse])
+def memory_governance(
+    db: Annotated[Session, Depends(get_db)],
+    status: Annotated[MemoryStatus | None, Query()] = None,
+    assistant_id: Annotated[int | None, Query()] = None,
+    expert_id: Annotated[int | None, Query()] = None,
+) -> list[MemoryGovernanceResponse]:
+    return [
+        MemoryGovernanceResponse.model_validate(item)
+        for item in MemoryGovernanceService(db).list_items(
+            status=status,
+            assistant_id=assistant_id,
+            expert_id=expert_id,
+        )
+    ]
 
 
 @router.post("/memories/bulk-transition", response_model=BulkMemoryTransitionResponse)

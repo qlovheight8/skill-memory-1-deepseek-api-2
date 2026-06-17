@@ -105,3 +105,4 @@ class AssistantTrainingSummaryResponse(BaseModel):
     top_memories: list[TrainingMemoryPreview]
     recent_generations: list[TrainingGenerationPreview]
     memory_usage: list[TrainingMemoryUsage]
+    diversity: dict[str, object] = Field(default_factory=dict)

@@ -210,6 +210,7 @@ class GrowthRepository:
         limit: int = 8,
         topic: str | None = None,
         content_type: str | None = None,
+        avoid_memory_ids: list[int] | None = None,
     ) -> list[MemoryItem]:
         statement = select(MemoryItem).where(MemoryItem.status == "active")
         if assistant_id is not None:
@@ -225,6 +226,7 @@ class GrowthRepository:
                 expert_id=expert_id,
                 topic=topic,
                 content_type=content_type,
+                avoid_memory_ids=avoid_memory_ids or [],
             ),
             reverse=True,
         )
@@ -252,6 +254,93 @@ class GrowthRepository:
         self._session.refresh(item)
         return item
 
+    def edit_memory(
+        self,
+        memory_id: int,
+        *,
+        content: str,
+        note: str | None = None,
+    ) -> MemoryItem:
+        item = self._session.get(MemoryItem, memory_id)
+        if not item:
+            raise ValueError(f"Memory not found: {memory_id}")
+        old_content = item.content
+        item.content = content
+        item.metadata_json = {
+            **item.metadata_json,
+            "last_review_edit": {
+                "previous_content": old_content,
+                "note": note,
+            },
+        }
+        self._session.add(
+            MemoryEvent(
+                memory_id=item.id,
+                event_type="content_edited",
+                from_status=item.status,
+                to_status=item.status,
+                note=note or "Memory content edited during manual review.",
+            )
+        )
+        self._session.commit()
+        self._session.refresh(item)
+        return item
+
+    def merge_memory(
+        self,
+        memory_id: int,
+        *,
+        target_memory_id: int,
+        note: str | None = None,
+    ) -> MemoryItem:
+        source = self._session.get(MemoryItem, memory_id)
+        target = self._session.get(MemoryItem, target_memory_id)
+        if not source:
+            raise ValueError(f"Memory not found: {memory_id}")
+        if not target:
+            raise ValueError(f"Memory not found: {target_memory_id}")
+        if source.id == target.id:
+            raise ValueError("Cannot merge memory into itself")
+        if (
+            source.assistant_id != target.assistant_id
+            or source.expert_id != target.expert_id
+            or source.scope != target.scope
+        ):
+            raise ValueError("Cannot merge memories from different assistant, expert, or scope")
+        target.evidence_count += source.evidence_count
+        target.confidence = round(max(target.confidence, source.confidence), 2)
+        target.metadata_json = {
+            **target.metadata_json,
+            "last_merged_memory_id": source.id,
+        }
+        previous = source.status
+        source.status = "deprecated"
+        source.metadata_json = {
+            **source.metadata_json,
+            "merged_into_memory_id": target.id,
+        }
+        self._session.add(
+            MemoryEvent(
+                memory_id=target.id,
+                event_type="memory_merged",
+                from_status=target.status,
+                to_status=target.status,
+                note=note or f"Memory {source.id} merged into this item.",
+            )
+        )
+        self._session.add(
+            MemoryEvent(
+                memory_id=source.id,
+                event_type="merged_into",
+                from_status=previous,
+                to_status="deprecated",
+                note=note or f"Merged into memory {target.id}.",
+            )
+        )
+        self._session.commit()
+        self._session.refresh(target)
+        return target
+
     def _memory_rank(
         self,
         item: MemoryItem,
@@ -259,12 +348,15 @@ class GrowthRepository:
         expert_id: int | None,
         topic: str | None,
         content_type: str | None,
-    ) -> tuple[float, float, float, int, int]:
+        avoid_memory_ids: list[int],
+    ) -> tuple[float, float, float, float, int, int]:
         expert_score = 1.0 if expert_id is not None and item.expert_id == expert_id else 0.0
         relevance_score = self._relevance_score(item, topic=topic, content_type=content_type)
+        diversity_score = -0.3 if item.id in avoid_memory_ids else 0.0
         return (
             expert_score,
             relevance_score,
+            diversity_score,
             item.confidence,
             item.evidence_count,
             item.id,

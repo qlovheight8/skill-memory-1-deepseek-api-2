@@ -6,7 +6,12 @@ from sqlalchemy.orm import Session
 from app.api.security import require_api_key
 from app.database.repositories.growth import GrowthRepository
 from app.database.session import get_db
-from app.schemas.memories import MemoryResponse, MemoryStatus, MemoryStatusResponse
+from app.schemas.memories import (
+    MemoryResponse,
+    MemoryReviewRequest,
+    MemoryStatus,
+    MemoryStatusResponse,
+)
 
 router = APIRouter(prefix="/memories", tags=["memories"], dependencies=[Depends(require_api_key)])
 
@@ -56,6 +61,55 @@ def delete_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> Me
 @router.post("/{memory_id}/restore", response_model=MemoryStatusResponse)
 def restore_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> MemoryStatusResponse:
     return _transition(memory_id, "disabled", db, note="人工恢复为停用状态")
+
+
+@router.post("/{memory_id}/review", response_model=MemoryStatusResponse)
+def review_memory(
+    memory_id: int,
+    payload: MemoryReviewRequest,
+    db: Annotated[Session, Depends(get_db)],
+) -> MemoryStatusResponse:
+    repository = GrowthRepository(db)
+    item = repository.get_memory(memory_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    previous = item.status
+    if payload.action == "edit_approve":
+        if not payload.content:
+            raise HTTPException(status_code=400, detail="content is required for edit_approve")
+        repository.edit_memory(memory_id, content=payload.content, note=payload.note)
+        updated = repository.transition_memory(
+            memory_id,
+            "active",
+            note=payload.note or "manual review: edited and approved",
+        )
+        return MemoryStatusResponse(id=updated.id, previous_status=previous, status=updated.status)
+    if payload.action == "merge":
+        if not payload.merge_target_id:
+            raise HTTPException(status_code=400, detail="merge_target_id is required for merge")
+        try:
+            updated = repository.merge_memory(
+                memory_id,
+                target_memory_id=payload.merge_target_id,
+                note=payload.note,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return MemoryStatusResponse(id=updated.id, previous_status=previous, status=updated.status)
+    target_status = {
+        "approve": "active",
+        "reject": "rejected",
+        "disable": "disabled",
+        "archive": "archived",
+        "delete": "deleted",
+        "restore": "disabled",
+    }[payload.action]
+    updated = repository.transition_memory(
+        memory_id,
+        target_status,
+        note=payload.note or f"manual review: {payload.action}",
+    )
+    return MemoryStatusResponse(id=updated.id, previous_status=previous, status=updated.status)
 
 
 def _transition(

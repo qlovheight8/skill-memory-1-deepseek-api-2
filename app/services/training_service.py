@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.database.models.assistant import WritingAssistant, WritingExpert
 from app.database.models.generation import GenerationTask
 from app.database.models.growth import MemoryItem, WritingCase
+from app.services.diversity_service import DiversityService
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,7 @@ class TrainingService:
                 {"memory_id": item.memory_id, "use_count": item.use_count}
                 for item in memory_usage[:10]
             ],
+            "diversity": DiversityService(self._session).assistant_diversity_summary(assistant_id),
         }
 
     def _count(self, model: type[Any], *conditions: Any) -> int:

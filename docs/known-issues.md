@@ -32,3 +32,6 @@
   performance data, or automatically activate every extracted Memory.
 - v1.7.1 can initialize starter assistants and experts for a blank database. These are only starter
   profiles; they still need real case feeding and approved Memory before they become personalized.
+- v1.8.0 adds lightweight Memory governance and diversity control, but duplicate and conflict
+  detection are still rule-based. It does not replace future vector retrieval, real platform
+  performance feedback, or human judgment for high-risk gossip, factual claims, and script spoilers.

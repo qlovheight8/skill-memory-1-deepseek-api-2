@@ -15,6 +15,7 @@ from app.database.repositories.scripts import ScriptRepository
 from app.llm.gateway import LLMGateway, LLMProviderError
 from app.llm.schemas import ChatMessage
 from app.schemas.generations import ArticleGenerationRequest, ArticleGenerationResponse
+from app.services.diversity_service import DiversityService
 from app.services.search_service import SearchService
 from app.tools.web_search import DisabledSearchProvider, WebSearchProvider
 
@@ -154,6 +155,7 @@ class ArticleWorkflow:
         self._scripts = ScriptRepository(session)
         self._reviewer = ReviewerAgent()
         self._search_provider = search_provider or DisabledSearchProvider()
+        self._diversity = DiversityService(session)
 
     async def run(self, request: ArticleGenerationRequest) -> ArticleGenerationResponse:
         assistant = self._get_assistant(request.assistant_id)
@@ -168,11 +170,16 @@ class ArticleWorkflow:
             spoiler_materials = [
                 item.content for item in self._scripts.materials(script.id, spoiler_level="spoiler")
             ]
+        diversity_avoidance = self._diversity.recent_avoidance(
+            assistant_id=assistant.id,
+            expert_id=expert.id,
+        )
         active_memories = self._growth.active_memories(
             assistant_id=assistant.id,
             expert_id=expert.id,
             topic=request.topic,
             content_type=request.source_type,
+            avoid_memory_ids=diversity_avoidance["recently_used_memory_ids"],
         )
         search_results = []
         warnings: list[str] = []
@@ -209,6 +216,7 @@ class ArticleWorkflow:
             "script_id": script.id if script else None,
             "memory_ids": [item.id for item in active_memories],
             "search_result_ids": [item.id for item in search_results],
+            "diversity_avoidance": diversity_avoidance,
         }
         task = self._generations.create_task(
             script_id=script.id if script else None,
@@ -238,6 +246,7 @@ class ArticleWorkflow:
                 script=script,
                 public_materials=public_materials,
                 active_memories=[item.content for item in active_memories],
+                diversity_avoidance=diversity_avoidance,
                 search_context=[
                     {
                         "title": item.title,
@@ -274,6 +283,10 @@ class ArticleWorkflow:
             raise
 
         trace["titles"] = draft.titles
+        trace["diversity_fingerprint"] = self._diversity.fingerprint(
+            titles=draft.titles,
+            content=draft.content,
+        )
         task.trace = trace
         self._session.commit()
         return ArticleGenerationResponse(
@@ -324,6 +337,7 @@ class ArticleWorkflow:
         script: Script | None,
         public_materials: list[str],
         active_memories: list[str],
+        diversity_avoidance: dict[str, object],
         search_context: list[dict[str, object]],
     ) -> ArticleDraft:
         forbidden_rules = assistant.forbidden_rules + expert.forbidden_rules
@@ -366,6 +380,7 @@ class ArticleWorkflow:
                 else None
             ),
             "active_memories": active_memories,
+            "diversity_avoidance": diversity_avoidance,
             "search_context": search_context,
             "forbidden_rules": forbidden_rules,
             "output_schema": {"titles": ["title"], "content": "article text"},

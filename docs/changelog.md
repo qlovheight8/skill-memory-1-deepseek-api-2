@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.8.0 - Memory Governance And Diversity Control
+
+- Added a Memory governance service and `/api/v1/admin/memories/governance` so candidate
+  memories show quality scores, duplicate warnings, conflict warnings, suggested actions, and
+  impact previews before manual approval.
+- Added `POST /api/v1/memories/{memory_id}/review` for approve, reject, disable, archive,
+  delete, restore, edit-and-approve, and merge review actions while keeping Memory lifecycle
+  events auditable.
+- Added diversity fingerprints and recent-pattern avoidance to assistant-based article generation
+  using existing generation task traces, without adding a database migration.
+- Extended the assistant training panel with diversity observations for repeated title patterns,
+  opening patterns, and structure signatures.
+- Added platform and expert-type normalization metadata so Chinese labels such as 抖音 and 恐怖
+  remain user-friendly while analytics keep a stable internal label.
+- Added regression coverage for Memory governance, edit approval, diversity trace persistence,
+  and Chinese label normalization.
+
 ## v1.7.1 - Default Workspace Bootstrap
 
 - Added an idempotent default workspace bootstrap for a clean database with no assistants.

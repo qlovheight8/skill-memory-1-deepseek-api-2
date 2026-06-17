@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.database.models.assistant import WritingAssistant, WritingExpert
 from app.schemas.assistants import WritingAssistantCreate, WritingAssistantUpdate
 from app.schemas.experts import WritingExpertCreate, WritingExpertUpdate
+from app.services.label_normalizer import normalize_expert_type, normalize_platform
 
 
 class AssistantRepository:
@@ -11,7 +12,12 @@ class AssistantRepository:
         self._session = session
 
     def create(self, payload: WritingAssistantCreate) -> WritingAssistant:
-        item = WritingAssistant(**payload.model_dump())
+        data = payload.model_dump()
+        data["metadata_json"] = {
+            **data.get("metadata_json", {}),
+            "normalized_platform": normalize_platform(data["platform"]),
+        }
+        item = WritingAssistant(**data)
         self._session.add(item)
         self._session.commit()
         self._session.refresh(item)
@@ -38,7 +44,19 @@ class AssistantRepository:
         item = self.get(assistant_id)
         if not item:
             return None
-        for key, value in payload.model_dump(exclude_unset=True).items():
+        data = payload.model_dump(exclude_unset=True)
+        if "platform" in data:
+            data["metadata_json"] = {
+                **item.metadata_json,
+                **data.get("metadata_json", {}),
+                "normalized_platform": normalize_platform(data["platform"]),
+            }
+        elif "metadata_json" in data:
+            data["metadata_json"] = {
+                **data["metadata_json"],
+                "normalized_platform": normalize_platform(item.platform),
+            }
+        for key, value in data.items():
             setattr(item, key, value)
         self._session.commit()
         self._session.refresh(item)
@@ -50,7 +68,12 @@ class ExpertRepository:
         self._session = session
 
     def create(self, payload: WritingExpertCreate) -> WritingExpert:
-        item = WritingExpert(**payload.model_dump())
+        data = payload.model_dump()
+        data["metadata_json"] = {
+            **data.get("metadata_json", {}),
+            "normalized_expert_type": normalize_expert_type(data["expert_type"]),
+        }
+        item = WritingExpert(**data)
         self._session.add(item)
         self._session.commit()
         self._session.refresh(item)
@@ -83,7 +106,19 @@ class ExpertRepository:
         item = self.get(expert_id)
         if not item:
             return None
-        for key, value in payload.model_dump(exclude_unset=True).items():
+        data = payload.model_dump(exclude_unset=True)
+        if "expert_type" in data:
+            data["metadata_json"] = {
+                **item.metadata_json,
+                **data.get("metadata_json", {}),
+                "normalized_expert_type": normalize_expert_type(data["expert_type"]),
+            }
+        elif "metadata_json" in data:
+            data["metadata_json"] = {
+                **data["metadata_json"],
+                "normalized_expert_type": normalize_expert_type(item.expert_type),
+            }
+        for key, value in data.items():
             setattr(item, key, value)
         self._session.commit()
         self._session.refresh(item)

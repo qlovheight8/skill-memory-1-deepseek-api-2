@@ -634,6 +634,8 @@ SHELL = r"""
         task_id: data.task_id,
         memory_ids: data.trace.memory_ids || [],
         search_result_ids: data.trace.search_result_ids || [],
+        diversity_avoidance: data.trace.diversity_avoidance || {},
+        diversity_fingerprint: data.trace.diversity_fingerprint || {},
         warnings: data.warnings || [],
       }, null, 2);
     }
@@ -684,7 +686,7 @@ SHELL = r"""
         const assistant = valueOf("memoryAssistantId");
         const expert = valueOf("memoryExpertId");
         const base = `${assistant ? `&assistant_id=${assistant}` : ""}${expert ? `&expert_id=${expert}` : ""}`;
-        const candidate = await request(`/api/v1/memories?status=candidate${base}`);
+        const candidate = await request(`/api/v1/admin/memories/governance?status=candidate${base}`);
         const active = await request(`/api/v1/memories?status=active${base}`);
         const rejected = await request(`/api/v1/memories?status=rejected${base}`);
         const disabled = await request(`/api/v1/memories?status=disabled${base}`);
@@ -701,19 +703,42 @@ SHELL = r"""
       if (!node) return;
       node.innerHTML = items.map(item => {
         let actions = "";
-        if (item.status === "candidate") actions = `<button class="good" onclick="transitionMemory(${item.id}, 'approve')">批准</button><button class="bad" onclick="transitionMemory(${item.id}, 'reject')">拒绝</button><button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button>`;
+        if (item.status === "candidate") actions = `<button class="good" onclick="transitionMemory(${item.id}, 'approve')">批准</button><button class="secondary" onclick="editApproveMemory(${item.id})">编辑后批准</button><button class="secondary" onclick="mergeMemory(${item.id})">合并</button><button class="bad" onclick="transitionMemory(${item.id}, 'reject')">拒绝</button><button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button>`;
         if (item.status === "active") actions = `<button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button>`;
         if (item.status !== "deleted") actions += `<button class="secondary" onclick="transitionMemory(${item.id}, 'archive')">归档</button><button class="bad" onclick="transitionMemory(${item.id}, 'delete')">删除</button>`;
         if (item.status === "deleted" || item.status === "archived") actions += `<button class="secondary" onclick="transitionMemory(${item.id}, 'restore')">恢复为停用</button>`;
-        return `<div class="card"><strong>记忆 ID ${item.id} · ${escapeHtml(item.memory_type)} · ${escapeHtml(item.status)}</strong><p>${escapeHtml(item.content)}</p><p>助手：${item.assistant_id || "全局"} · 专家：${item.expert_id || "-"} · 层级：${escapeHtml(item.scope)} · 置信度：${item.confidence} · 证据数：${item.evidence_count}</p>${actions}</div>`;
+        const quality = item.quality_score === undefined ? "" : `<p><span class="badge">质量分 ${item.quality_score}/100</span> <span class="badge">建议：${escapeHtml(item.suggested_action || "-")}</span></p>`;
+        const notes = (item.quality_notes || []).map(escapeHtml).join("；") || "";
+        const dupes = (item.duplicate_warnings || []).map(w => `#${w.memory_id} ${w.reason}`).join("；") || "-";
+        const conflicts = (item.conflict_warnings || []).map(w => `#${w.memory_id} ${w.reason}`).join("；") || "-";
+        const governance = quality ? `${quality}<p>${escapeHtml(item.impact_preview || "")}</p><p class="muted">${escapeHtml(notes)}</p><p class="muted">重复：${escapeHtml(dupes)}<br>冲突：${escapeHtml(conflicts)}</p>` : "";
+        return `<div class="card"><strong>记忆 ID ${item.id} · ${escapeHtml(item.memory_type)} · ${escapeHtml(item.status)}</strong><p>${escapeHtml(item.content)}</p><p>助手：${item.assistant_id || "全局"} · 专家：${item.expert_id || "-"} · 层级：${escapeHtml(item.scope)} · 置信度：${item.confidence} · 证据数：${item.evidence_count}</p>${governance}${actions}</div>`;
       }).join("") || "<p class='muted'>暂无记忆。</p>";
     }
 
     async function transitionMemory(id, action) {
       return withButton("loadMemoriesBtn", "正在更新记忆状态...", async () => {
-        await request(`/api/v1/memories/${id}/${action}`, {method:"POST", body:"{}"});
+        await request(`/api/v1/memories/${id}/review`, {method:"POST", body:JSON.stringify({action})});
         await loadMemories();
       }, "记忆状态已更新。");
+    }
+
+    async function editApproveMemory(id) {
+      const content = window.prompt("请输入编辑后要启用的记忆内容");
+      if (!content) return;
+      return withButton("loadMemoriesBtn", "正在编辑并批准...", async () => {
+        await request(`/api/v1/memories/${id}/review`, {method:"POST", body:JSON.stringify({action:"edit_approve", content, note:"testing console edit approve"})});
+        await loadMemories();
+      }, "记忆已编辑并启用。");
+    }
+
+    async function mergeMemory(id) {
+      const target = window.prompt("请输入要合并到的目标记忆 ID");
+      if (!target) return;
+      return withButton("loadMemoriesBtn", "正在合并记忆...", async () => {
+        await request(`/api/v1/memories/${id}/review`, {method:"POST", body:JSON.stringify({action:"merge", merge_target_id:Number(target), note:"testing console merge"})});
+        await loadMemories();
+      }, "记忆已合并。");
     }
 
     function valueOf(id) {
@@ -737,12 +762,20 @@ SHELL = r"""
       const memories = (data.top_memories || []).map(item => `<div class="card"><strong>记忆 ID ${item.id} · ${escapeHtml(item.memory_type)} · ${escapeHtml(item.scope)}</strong><p>${escapeHtml(item.content)}</p><p>专家：${item.expert_id || "-"} · 置信度：${item.confidence} · 证据数：${item.evidence_count}</p></div>`).join("") || "<p class='muted'>暂无已启用记忆。先投喂案例并批准候选记忆。</p>";
       const generations = (data.recent_generations || []).map(item => `<div class="card"><strong>生成任务 ${item.id} · ${escapeHtml(item.content_type)} · ${escapeHtml(item.status)}</strong><p>专家：${item.writing_expert_id || "-"} · 主题：${escapeHtml(String(item.topic || "-"))}</p><p>使用记忆：${(item.memory_ids || []).join(", ") || "-"}</p></div>`).join("") || "<p class='muted'>暂无生成记录。</p>";
       const usage = (data.memory_usage || []).map(item => `<span class="badge">记忆 ${item.memory_id}: ${item.use_count} 次</span>`).join("") || "<span class='muted'>暂无记忆使用记录。</span>";
+      const diversity = data.diversity || {};
+      const repeatedTitles = (diversity.repeated_title_patterns || []).map(item => `<span class="badge">${escapeHtml(item.pattern)} × ${item.count}</span>`).join("") || "<span class='muted'>暂无重复标题模式。</span>";
+      const repeatedOpenings = (diversity.repeated_opening_patterns || []).map(item => `<span class="badge">${escapeHtml(item.pattern)} × ${item.count}</span>`).join("") || "<span class='muted'>暂无重复开头模式。</span>";
+      const structures = (diversity.common_structure_signatures || []).map(item => `<span class="badge">${escapeHtml(String(item[0]))}: ${item[1]}</span>`).join("") || "<span class='muted'>暂无结构统计。</span>";
       node.innerHTML = `
         <div class="notice"><strong>${escapeHtml(data.assistant_name)}</strong> · ${escapeHtml(data.platform)} · 状态：${escapeHtml(data.status)} · 训练阶段：${escapeHtml(data.training_status)} · 训练分：${data.readiness_score}/100</div>
         <div class="stats">${stats}</div>
         <h3>已启用核心记忆</h3>${memories}
         <h3>最近生成</h3>${generations}
         <h3>记忆使用次数</h3><p>${usage}</p>
+        <h3>去同质化观察</h3>
+        <p>重复标题模式：${repeatedTitles}</p>
+        <p>重复开头模式：${repeatedOpenings}</p>
+        <p>常见结构签名：${structures}</p>
       `;
     }
 
