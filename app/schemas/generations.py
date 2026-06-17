@@ -33,3 +33,24 @@ class GenerationResponse(BaseModel):
     variants: list[GeneratedVariant]
     warnings: list[str]
     trace: dict[str, object]
+
+
+class ArticleGenerationRequest(BaseModel):
+    assistant_id: int
+    expert_id: int
+    topic: str = Field(min_length=1, max_length=255)
+    word_count: int = Field(default=1200, ge=100, le=10000)
+    requirements: str | None = None
+    allow_web_search: bool = False
+
+
+class ArticleGenerationResponse(BaseModel):
+    task_id: int
+    status: str
+    assistant_id: int
+    expert_id: int
+    titles: list[str]
+    content_id: int
+    content: str
+    warnings: list[str]
+    trace: dict[str, object]

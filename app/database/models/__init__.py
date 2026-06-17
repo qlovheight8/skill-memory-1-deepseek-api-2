@@ -1,4 +1,4 @@
-from app.database.models.assistant import WritingAssistant
+from app.database.models.assistant import WritingAssistant, WritingExpert
 from app.database.models.generation import (
     ContentFeedback,
     GeneratedContent,
@@ -33,5 +33,6 @@ __all__ = [
     "StyleSignal",
     "SystemEvent",
     "WritingAssistant",
+    "WritingExpert",
     "WritingCase",
 ]

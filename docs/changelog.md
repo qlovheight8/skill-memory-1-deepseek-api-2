@@ -1,5 +1,25 @@
 # Changelog
 
+## v1.4.0 - Layered Assistant And Expert Growth
+
+- Added expert-scoped case feeding so examples can train either an assistant or a specific expert.
+- Added expert-scoped Memory retrieval for generation: assistant-level active memories are shared
+  under the assistant, while expert-level memories stay isolated to that expert.
+- Added feedback-derived expert candidate memories and expert-linked style signals for generated
+  articles.
+- Rebuilt the minimal `/ui` dashboard for assistant creation, expert creation, case feeding,
+  article generation, feedback, and Memory review.
+- Added migration `0007` for layered growth columns and nullable non-script generation tasks.
+
+## v1.3.0 - Database Experts And Article Generation
+
+- Added database-backed writing experts under `/api/v1/experts`.
+- Added general article generation under `/api/v1/articles/generate`, using assistant, expert,
+  topic, word count, optional requirements, optional web search, active Memory, and generation trace.
+- Added persisted article generation tasks with `content_type=article` and no required script row.
+- Added integration coverage for article generation, expert isolation, case feeding, and feedback
+  growth.
+
 ## v1.2.0 - Multi Assistant Spaces
 
 - Added configurable writing assistants for platform-specific workspaces.

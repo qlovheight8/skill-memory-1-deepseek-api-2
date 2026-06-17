@@ -9,3 +9,8 @@
   `BAIDU_QIANFAN_BEARER_TOKEN` in `.env`.
 - Qdrant is not installed because Docker is unavailable; local semantic retrieval is used as a
   replaceable fallback.
+- v1.4.0 supports assistant-level and expert-level growth, but new Memory remains candidate until
+  manually approved. This prevents one-off feedback or low-quality examples from automatically
+  changing long-term writing style.
+- Article generation creates draft titles and content only. Publishing to 今日头条、百家号、公众号
+  remains a manual operation.

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.api.security import require_api_key
-from app.database.repositories.assistants import AssistantRepository
+from app.database.repositories.assistants import AssistantRepository, ExpertRepository
 from app.database.repositories.growth import GrowthRepository
 from app.database.session import get_db
 from app.schemas.cases import (
@@ -20,8 +20,7 @@ router = APIRouter(prefix="/cases", tags=["cases"], dependencies=[Depends(requir
 
 @router.post("", response_model=CaseResponse, status_code=status.HTTP_201_CREATED)
 def create_case(payload: CaseCreate, db: Annotated[Session, Depends(get_db)]) -> CaseResponse:
-    if payload.assistant_id and not AssistantRepository(db).get(payload.assistant_id):
-        raise HTTPException(status_code=404, detail="Assistant not found")
+    _validate_case_target(payload, db)
     return CaseResponse.model_validate(GrowthRepository(db).create_case(payload))
 
 
@@ -29,10 +28,14 @@ def create_case(payload: CaseCreate, db: Annotated[Session, Depends(get_db)]) ->
 def list_cases(
     db: Annotated[Session, Depends(get_db)],
     assistant_id: Annotated[int | None, Query()] = None,
+    expert_id: Annotated[int | None, Query()] = None,
 ) -> list[CaseResponse]:
     return [
         CaseResponse.model_validate(item)
-        for item in GrowthRepository(db).list_cases(assistant_id=assistant_id)
+        for item in GrowthRepository(db).list_cases(
+            assistant_id=assistant_id,
+            expert_id=expert_id,
+        )
     ]
 
 
@@ -58,13 +61,17 @@ def extract_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseE
         metadata_json={
             "case_id": case.id,
             "assistant_id": case.assistant_id,
+            "expert_id": case.expert_id,
+            "memory_scope": case.memory_scope,
             "platform": case.platform,
             "script_tags": case.script_tags,
         },
         evidence_type="case_insight",
         evidence_id=insight.id,
         assistant_id=case.assistant_id,
-        note="从投喂案例提炼出的候选经验，需人工批准后才参与生成",
+        expert_id=case.expert_id,
+        scope=case.memory_scope,
+        note="Candidate memory extracted from a fed writing case; requires approval.",
     )
     return CaseExtractionResponse(
         case_id=case.id,
@@ -83,3 +90,18 @@ def list_insights(
     if not repository.get_case(case_id):
         raise HTTPException(status_code=404, detail="Case not found")
     return [CaseInsightResponse.model_validate(item) for item in repository.list_insights(case_id)]
+
+
+def _validate_case_target(payload: CaseCreate, db: Session) -> None:
+    if payload.assistant_id and not AssistantRepository(db).get(payload.assistant_id):
+        raise HTTPException(status_code=404, detail="Assistant not found")
+    if payload.expert_id:
+        expert = ExpertRepository(db).get(payload.expert_id)
+        if not expert:
+            raise HTTPException(status_code=404, detail="Expert not found")
+        if payload.assistant_id and expert.assistant_id != payload.assistant_id:
+            raise HTTPException(status_code=400, detail="Expert does not belong to assistant")
+        if payload.memory_scope != "expert":
+            raise HTTPException(status_code=400, detail="Expert cases must use expert scope")
+    if payload.memory_scope == "expert" and not payload.expert_id:
+        raise HTTPException(status_code=400, detail="Expert scope requires expert_id")

@@ -1,10 +1,13 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class CaseCreate(BaseModel):
     assistant_id: int | None = None
+    expert_id: int | None = None
+    memory_scope: Literal["global", "assistant", "expert"] = "assistant"
     title: str = Field(min_length=1, max_length=255)
     content: str = Field(min_length=1)
     platform: str = "douyin"
@@ -19,6 +22,8 @@ class CaseResponse(CaseCreate):
 
     id: int
     assistant_id: int | None
+    expert_id: int | None
+    memory_scope: Literal["global", "assistant", "expert"]
     created_at: datetime
 
 

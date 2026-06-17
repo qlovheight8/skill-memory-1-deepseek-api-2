@@ -1,5 +1,6 @@
 import asyncio
 import json
+from typing import cast
 
 from sqlalchemy import func, select
 
@@ -74,7 +75,8 @@ async def main() -> None:
         candidate_result = await CopywritingWorkflow(session, llm).run(
             GenerationRequest(script_name=SCRIPT_NAME)
         )
-        candidate_used = memory.id in candidate_result.trace["memory_ids"]
+        candidate_memory_ids = cast(list[int], candidate_result.trace["memory_ids"])
+        candidate_used = memory.id in candidate_memory_ids
         growth.transition_memory(memory.id, "active", note="阶段2真实验收批准")
         llm = FakeLLM()
         active_result = await CopywritingWorkflow(session, llm).run(
@@ -91,7 +93,8 @@ async def main() -> None:
             == 1,
             "candidate_status": candidate_status,
             "candidate_used_before_approval": candidate_used,
-            "active_memory_used_after_approval": memory.id in active_result.trace["memory_ids"],
+            "active_memory_used_after_approval": memory.id
+            in cast(list[int], active_result.trace["memory_ids"]),
             "memory_count": session.scalar(select(func.count()).select_from(MemoryItem)),
         }
         print(json.dumps(output, ensure_ascii=False))

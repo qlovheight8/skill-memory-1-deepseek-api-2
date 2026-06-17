@@ -11,6 +11,7 @@ class MemoryResponse(BaseModel):
 
     id: int
     assistant_id: int | None
+    expert_id: int | None
     memory_type: str
     scope: str
     content: str

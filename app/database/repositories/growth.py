@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.database.models.growth import (
@@ -25,10 +25,16 @@ class GrowthRepository:
     def get_case(self, case_id: int) -> WritingCase | None:
         return self._session.get(WritingCase, case_id)
 
-    def list_cases(self, assistant_id: int | None = None) -> list[WritingCase]:
+    def list_cases(
+        self,
+        assistant_id: int | None = None,
+        expert_id: int | None = None,
+    ) -> list[WritingCase]:
         statement = select(WritingCase)
         if assistant_id is not None:
             statement = statement.where(WritingCase.assistant_id == assistant_id)
+        if expert_id is not None:
+            statement = statement.where(WritingCase.expert_id == expert_id)
         return list(self._session.scalars(statement.order_by(WritingCase.id.desc())))
 
     def create_insight(
@@ -71,9 +77,11 @@ class GrowthRepository:
         note: str | None = None,
         scope: str = "store",
         assistant_id: int | None = None,
+        expert_id: int | None = None,
     ) -> MemoryItem:
         item = MemoryItem(
             assistant_id=assistant_id,
+            expert_id=expert_id,
             memory_type=memory_type,
             scope=scope,
             content=content,
@@ -109,16 +117,30 @@ class GrowthRepository:
         self,
         status: str | None = None,
         assistant_id: int | None = None,
+        expert_id: int | None = None,
     ) -> list[MemoryItem]:
         statement = select(MemoryItem)
         if status:
             statement = statement.where(MemoryItem.status == status)
         if assistant_id is not None:
             statement = statement.where(MemoryItem.assistant_id == assistant_id)
+        if expert_id is not None:
+            statement = statement.where(MemoryItem.expert_id == expert_id)
         return list(self._session.scalars(statement.order_by(MemoryItem.id.desc())))
 
-    def active_memories(self, assistant_id: int | None = None) -> list[MemoryItem]:
-        return self.list_memories(status="active", assistant_id=assistant_id)
+    def active_memories(
+        self,
+        assistant_id: int | None = None,
+        expert_id: int | None = None,
+    ) -> list[MemoryItem]:
+        statement = select(MemoryItem).where(MemoryItem.status == "active")
+        if assistant_id is not None:
+            statement = statement.where(MemoryItem.assistant_id == assistant_id)
+        if expert_id is not None:
+            statement = statement.where(
+                or_(MemoryItem.expert_id.is_(None), MemoryItem.expert_id == expert_id)
+            )
+        return list(self._session.scalars(statement.order_by(MemoryItem.id.desc())))
 
     def get_memory(self, memory_id: int) -> MemoryItem | None:
         return self._session.get(MemoryItem, memory_id)

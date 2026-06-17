@@ -39,15 +39,23 @@ def create_feedback(
         reason_tags=payload.reason_tags,
     )
     if preference:
+        memory_scope = "expert" if content.task.writing_expert_id else "assistant"
+        memory_type = "expert_style" if content.task.writing_expert_id else "store_preference"
         GrowthRepository(db).create_memory(
-            memory_type="store_preference",
+            memory_type=memory_type,
             content=preference.content,
             confidence=preference.confidence,
-            metadata_json=preference.metadata,
+            metadata_json={
+                **preference.metadata,
+                "writing_expert_id": content.task.writing_expert_id,
+                "memory_scope": memory_scope,
+            },
             evidence_type="feedback_diff",
             evidence_id=feedback.id,
             assistant_id=content.task.assistant_id,
-            note="从用户修改前后差异提取的候选偏好，单次反馈不会自动启用",
+            expert_id=content.task.writing_expert_id,
+            scope=memory_scope,
+            note="Candidate memory extracted from feedback; it is not activated automatically.",
         )
     repository.add_style_signal(
         generated_content_id=content.id,
@@ -61,5 +69,6 @@ def create_feedback(
             "has_edited_content": bool(payload.edited_content),
             "source": "content_feedback",
         },
+        writing_expert_id=content.task.writing_expert_id,
     )
     return FeedbackResponse.model_validate(feedback)

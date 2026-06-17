@@ -16,16 +16,20 @@ class GenerationRepository:
     def create_task(
         self,
         *,
-        script_id: int,
+        script_id: int | None,
         assistant_id: int | None,
         platform: str,
         user_instruction: str | None,
         expert_id: str,
         expert_version: str,
         trace: dict[str, object],
+        writing_expert_id: int | None = None,
+        content_type: str = "copywriting",
     ) -> GenerationTask:
         task = GenerationTask(
             assistant_id=assistant_id,
+            writing_expert_id=writing_expert_id,
+            content_type=content_type,
             script_id=script_id,
             platform=platform,
             user_instruction=user_instruction,
@@ -86,10 +90,12 @@ class GenerationRepository:
         rating: str,
         reason_tags: list[str],
         metadata_json: dict[str, object],
+        writing_expert_id: int | None = None,
     ) -> StyleSignal:
         signal_type, weight = self._signal_from_rating(rating)
         signal = StyleSignal(
             assistant_id=assistant_id,
+            writing_expert_id=writing_expert_id,
             generated_content_id=generated_content_id,
             expert_id=expert_id,
             expert_version=expert_version,

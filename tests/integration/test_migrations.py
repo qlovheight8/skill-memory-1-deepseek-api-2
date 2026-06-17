@@ -27,6 +27,7 @@ def test_initial_migration_upgrades_and_downgrades(tmp_path: Path, monkeypatch) 
     assert "generation_sources" in inspector.get_table_names()
     assert "style_signals" in inspector.get_table_names()
     assert "writing_assistants" in inspector.get_table_names()
+    assert "writing_experts" in inspector.get_table_names()
 
     command.downgrade(config, "base")
     inspector = inspect(create_engine(database_url))

@@ -1,8 +1,9 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database.models.assistant import WritingAssistant
+from app.database.models.assistant import WritingAssistant, WritingExpert
 from app.schemas.assistants import WritingAssistantCreate, WritingAssistantUpdate
+from app.schemas.experts import WritingExpertCreate, WritingExpertUpdate
 
 
 class AssistantRepository:
@@ -35,6 +36,51 @@ class AssistantRepository:
         payload: WritingAssistantUpdate,
     ) -> WritingAssistant | None:
         item = self.get(assistant_id)
+        if not item:
+            return None
+        for key, value in payload.model_dump(exclude_unset=True).items():
+            setattr(item, key, value)
+        self._session.commit()
+        self._session.refresh(item)
+        return item
+
+
+class ExpertRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def create(self, payload: WritingExpertCreate) -> WritingExpert:
+        item = WritingExpert(**payload.model_dump())
+        self._session.add(item)
+        self._session.commit()
+        self._session.refresh(item)
+        return item
+
+    def get(self, expert_id: int) -> WritingExpert | None:
+        return self._session.get(WritingExpert, expert_id)
+
+    def get_by_name(self, assistant_id: int, name: str) -> WritingExpert | None:
+        statement = select(WritingExpert).where(
+            WritingExpert.assistant_id == assistant_id,
+            WritingExpert.name == name,
+        )
+        return self._session.scalar(statement)
+
+    def list_all(
+        self,
+        *,
+        assistant_id: int | None = None,
+        status: str | None = None,
+    ) -> list[WritingExpert]:
+        statement = select(WritingExpert)
+        if assistant_id is not None:
+            statement = statement.where(WritingExpert.assistant_id == assistant_id)
+        if status:
+            statement = statement.where(WritingExpert.status == status)
+        return list(self._session.scalars(statement.order_by(WritingExpert.id.desc())))
+
+    def update(self, expert_id: int, payload: WritingExpertUpdate) -> WritingExpert | None:
+        item = self.get(expert_id)
         if not item:
             return None
         for key, value in payload.model_dump(exclude_unset=True).items():

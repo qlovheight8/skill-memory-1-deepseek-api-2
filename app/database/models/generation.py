@@ -14,7 +14,13 @@ class GenerationTask(Base):
     assistant_id: Mapped[int | None] = mapped_column(
         ForeignKey("writing_assistants.id"), index=True, nullable=True
     )
-    script_id: Mapped[int] = mapped_column(ForeignKey("scripts.id"), index=True, nullable=False)
+    writing_expert_id: Mapped[int | None] = mapped_column(
+        ForeignKey("writing_experts.id"), index=True, nullable=True
+    )
+    content_type: Mapped[str] = mapped_column(String(32), nullable=False, default="copywriting")
+    script_id: Mapped[int | None] = mapped_column(
+        ForeignKey("scripts.id"), index=True, nullable=True
+    )
     platform: Mapped[str] = mapped_column(String(32), nullable=False)
     user_instruction: Mapped[str | None] = mapped_column(Text, nullable=True)
     selected_expert_id: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -73,6 +79,9 @@ class StyleSignal(Base):
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     assistant_id: Mapped[int | None] = mapped_column(
         ForeignKey("writing_assistants.id"), index=True, nullable=True
+    )
+    writing_expert_id: Mapped[int | None] = mapped_column(
+        ForeignKey("writing_experts.id"), index=True, nullable=True
     )
     generated_content_id: Mapped[int] = mapped_column(
         ForeignKey("generated_contents.id"), index=True, nullable=False
