@@ -1,6 +1,9 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+ExpertStatus = Literal["active", "disabled", "archived", "deleted"]
 
 
 class WritingExpertCreate(BaseModel):
@@ -12,7 +15,7 @@ class WritingExpertCreate(BaseModel):
     structure_rules: list[str] = Field(default_factory=list)
     forbidden_rules: list[str] = Field(default_factory=list)
     default_prompt: str | None = None
-    status: str = "active"
+    status: ExpertStatus = "active"
     metadata_json: dict[str, object] = Field(default_factory=dict)
 
 
@@ -24,7 +27,7 @@ class WritingExpertUpdate(BaseModel):
     structure_rules: list[str] | None = None
     forbidden_rules: list[str] | None = None
     default_prompt: str | None = None
-    status: str | None = None
+    status: ExpertStatus | None = None
     metadata_json: dict[str, object] | None = None
 
 

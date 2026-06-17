@@ -93,12 +93,18 @@ def list_insights(
 
 
 def _validate_case_target(payload: CaseCreate, db: Session) -> None:
-    if payload.assistant_id and not AssistantRepository(db).get(payload.assistant_id):
-        raise HTTPException(status_code=404, detail="Assistant not found")
+    if payload.assistant_id:
+        assistant = AssistantRepository(db).get(payload.assistant_id)
+        if not assistant:
+            raise HTTPException(status_code=404, detail="Assistant not found")
+        if assistant.status != "active":
+            raise HTTPException(status_code=400, detail="Assistant is not active")
     if payload.expert_id:
         expert = ExpertRepository(db).get(payload.expert_id)
         if not expert:
             raise HTTPException(status_code=404, detail="Expert not found")
+        if expert.status != "active":
+            raise HTTPException(status_code=400, detail="Expert is not active")
         if payload.assistant_id and expert.assistant_id != payload.assistant_id:
             raise HTTPException(status_code=400, detail="Expert does not belong to assistant")
         if payload.memory_scope != "expert":

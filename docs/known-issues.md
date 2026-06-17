@@ -14,3 +14,5 @@
   changing long-term writing style.
 - Article generation creates draft titles and content only. Publishing to 今日头条、百家号、公众号
   remains a manual operation.
+- v1.6.0 uses soft deletion for experts and Memory. Deleted items stay in the database for trace
+  and rollback safety, but active generation excludes them.

@@ -43,6 +43,21 @@ def disable_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> M
     return _transition(memory_id, "disabled", db, note="人工停用")
 
 
+@router.post("/{memory_id}/archive", response_model=MemoryStatusResponse)
+def archive_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> MemoryStatusResponse:
+    return _transition(memory_id, "archived", db, note="人工归档")
+
+
+@router.post("/{memory_id}/delete", response_model=MemoryStatusResponse)
+def delete_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> MemoryStatusResponse:
+    return _transition(memory_id, "deleted", db, note="人工软删除")
+
+
+@router.post("/{memory_id}/restore", response_model=MemoryStatusResponse)
+def restore_memory(memory_id: int, db: Annotated[Session, Depends(get_db)]) -> MemoryStatusResponse:
+    return _transition(memory_id, "disabled", db, note="人工恢复为停用状态")
+
+
 def _transition(
     memory_id: int,
     status: str,

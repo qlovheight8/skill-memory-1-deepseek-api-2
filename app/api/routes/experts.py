@@ -62,3 +62,44 @@ def update_expert(
     if not updated:
         raise HTTPException(status_code=404, detail="Expert not found")
     return WritingExpertResponse.model_validate(updated)
+
+
+@router.post("/{expert_id}/disable", response_model=WritingExpertResponse)
+def disable_expert(
+    expert_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingExpertResponse:
+    return _transition_expert(expert_id, "disabled", db)
+
+
+@router.post("/{expert_id}/archive", response_model=WritingExpertResponse)
+def archive_expert(
+    expert_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingExpertResponse:
+    return _transition_expert(expert_id, "archived", db)
+
+
+@router.post("/{expert_id}/delete", response_model=WritingExpertResponse)
+def delete_expert(expert_id: int, db: Annotated[Session, Depends(get_db)]) -> WritingExpertResponse:
+    return _transition_expert(expert_id, "deleted", db)
+
+
+@router.post("/{expert_id}/restore", response_model=WritingExpertResponse)
+def restore_expert(
+    expert_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingExpertResponse:
+    return _transition_expert(expert_id, "disabled", db)
+
+
+def _transition_expert(
+    expert_id: int,
+    status_value: str,
+    db: Session,
+) -> WritingExpertResponse:
+    repository = ExpertRepository(db)
+    item = repository.update(expert_id, WritingExpertUpdate(status=status_value))
+    if not item:
+        raise HTTPException(status_code=404, detail="Expert not found")
+    return WritingExpertResponse.model_validate(item)

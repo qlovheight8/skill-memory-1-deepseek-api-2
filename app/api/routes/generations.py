@@ -28,6 +28,8 @@ async def generate_copywriting(
     try:
         return await CopywritingWorkflow(db, llm, search_provider).run(payload)
     except ValueError as exc:
+        if "not active" in str(exc):
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except LLMProviderError as exc:
         raise HTTPException(status_code=502, detail=str(exc)) from exc

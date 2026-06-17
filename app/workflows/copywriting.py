@@ -46,6 +46,8 @@ class CopywritingWorkflow:
             assistant = self._assistants.get(request.assistant_id)
             if not assistant:
                 raise ValueError(f"Assistant not found: {request.assistant_id}")
+            if assistant.status != "active":
+                raise ValueError(f"Assistant is not active: {request.assistant_id}")
 
         selection = select_expert(script.tags, request.user_instruction, request.expert_id)
         skill_name = "douyin_copywriting"

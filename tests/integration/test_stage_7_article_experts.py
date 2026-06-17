@@ -14,11 +14,13 @@ from app.database.models.generation import GenerationTask, StyleSignal
 from app.database.models.growth import MemoryItem
 from app.database.repositories.assistants import AssistantRepository, ExpertRepository
 from app.database.repositories.growth import GrowthRepository
+from app.database.repositories.scripts import ScriptRepository
 from app.database.session import get_db
 from app.llm.schemas import ChatMessage, ChatResult
-from app.schemas.assistants import WritingAssistantCreate
-from app.schemas.experts import WritingExpertCreate
+from app.schemas.assistants import WritingAssistantCreate, WritingAssistantUpdate
+from app.schemas.experts import WritingExpertCreate, WritingExpertUpdate
 from app.schemas.generations import ArticleGenerationRequest
+from app.schemas.scripts import MaterialCreate, ScriptCreate
 from app.tools.web_search import WebSearchItem
 from app.workflows.article import ArticleWorkflow
 
@@ -155,6 +157,111 @@ def test_article_generation_uses_assistant_and_expert_memories(tmp_path: Path) -
     assert task.script_id is None
     assert task.content_type == "article"
     assert task.writing_expert_id == expert.id
+
+
+def test_inactive_assistant_or_expert_cannot_generate(tmp_path: Path) -> None:
+    session = create_session(tmp_path)
+    assistant = AssistantRepository(session).create(
+        WritingAssistantCreate(name="停用助手", platform="toutiao", status="disabled")
+    )
+    expert = ExpertRepository(session).create(
+        WritingExpertCreate(
+            assistant_id=assistant.id,
+            name="热点新闻评论专家",
+            expert_type="news_commentary",
+        )
+    )
+
+    request = ArticleGenerationRequest(
+        assistant_id=assistant.id,
+        expert_id=expert.id,
+        topic="AI写作工具进入本地生活行业",
+    )
+    try:
+        asyncio.run(ArticleWorkflow(session, CapturingArticleLLM()).run(request))
+    except ValueError as exc:
+        assert "Assistant is not active" in str(exc)
+    else:
+        raise AssertionError("Disabled assistant should not generate")
+
+    AssistantRepository(session).update(assistant.id, WritingAssistantUpdate(status="active"))
+    ExpertRepository(session).update(
+        expert.id,
+        WritingExpertUpdate(status="disabled"),
+    )
+    try:
+        asyncio.run(ArticleWorkflow(session, CapturingArticleLLM()).run(request))
+    except ValueError as exc:
+        assert "Expert is not active" in str(exc)
+    else:
+        raise AssertionError("Disabled expert should not generate")
+
+
+def test_script_copywriting_uses_assistant_expert_and_script_materials(tmp_path: Path) -> None:
+    session = create_session(tmp_path)
+    assistant = AssistantRepository(session).create(
+        WritingAssistantCreate(
+            name="剧本杀抖音助手",
+            platform="script_kill",
+            style_profile="短视频口播感强，结尾自然邀约",
+        )
+    )
+    expert = ExpertRepository(session).create(
+        WritingExpertCreate(
+            assistant_id=assistant.id,
+            name="情感本专家",
+            expert_type="emotional_script",
+            style_profile="抓住关系和遗憾感",
+        )
+    )
+    script = ScriptRepository(session).create(
+        ScriptCreate(name="童话镇", summary="一个关于选择和告别的情感本", tags=["情感"])
+    )
+    ScriptRepository(session).add_material(
+        script.id,
+        MaterialCreate(
+            content="公开资料：适合喜欢沉浸关系和情绪拉扯的玩家。",
+            spoiler_level="public",
+            source_title="公开简介",
+            is_verified=True,
+        ),
+    )
+    ScriptRepository(session).add_material(
+        script.id,
+        MaterialCreate(
+            content="真正结局是秘密",
+            spoiler_level="spoiler",
+            source_title="剧透资料",
+            is_verified=True,
+        ),
+    )
+
+    llm = CapturingArticleLLM()
+    result = asyncio.run(
+        ArticleWorkflow(session, llm).run(
+            ArticleGenerationRequest(
+                assistant_id=assistant.id,
+                expert_id=expert.id,
+                topic="童话镇",
+                script_name="童话镇",
+                source_type="script",
+                word_count=300,
+                requirements="生成抖音推文标题和文案",
+            )
+        )
+    )
+
+    assert result.status == "completed"
+    assert result.trace["source_type"] == "script"
+    assert result.trace["script_id"] == script.id
+    prompt = llm.messages[1].content
+    assert "剧本杀抖音助手" in prompt
+    assert "情感本专家" in prompt
+    assert "公开资料" in prompt
+    task = session.scalar(select(GenerationTask).where(GenerationTask.id == result.task_id))
+    assert task is not None
+    assert task.content_type == "script_copywriting"
+    assert task.script_id == script.id
 
 
 def test_article_generation_warns_when_web_search_fails(tmp_path: Path) -> None:
@@ -299,6 +406,52 @@ def test_expert_case_feeding_and_feedback_growth_are_scoped(tmp_path: Path) -> N
             assert signal.writing_expert_id == expert["id"]
     finally:
         app.dependency_overrides.clear()
+
+
+def test_memory_dedupe_and_soft_delete_lifecycle(tmp_path: Path) -> None:
+    session = create_session(tmp_path)
+    assistant = AssistantRepository(session).create(
+        WritingAssistantCreate(name="今日头条新闻助手", platform="toutiao")
+    )
+    expert = ExpertRepository(session).create(
+        WritingExpertCreate(
+            assistant_id=assistant.id,
+            name="热点新闻评论专家",
+            expert_type="news_commentary",
+        )
+    )
+    repository = GrowthRepository(session)
+    first = repository.create_memory(
+        memory_type="expert_style",
+        scope="expert",
+        content="开头先给明确判断。",
+        confidence=0.55,
+        metadata_json={},
+        evidence_type="manual",
+        evidence_id=1,
+        assistant_id=assistant.id,
+        expert_id=expert.id,
+    )
+    second = repository.create_memory(
+        memory_type="expert_style",
+        scope="expert",
+        content="开头先给明确判断。",
+        confidence=0.72,
+        metadata_json={},
+        evidence_type="feedback_diff",
+        evidence_id=2,
+        assistant_id=assistant.id,
+        expert_id=expert.id,
+    )
+
+    assert second.id == first.id
+    assert second.evidence_count == 2
+    assert second.confidence == 0.72
+
+    repository.transition_memory(first.id, "active")
+    assert [item.id for item in repository.active_memories(assistant.id, expert.id)] == [first.id]
+    repository.transition_memory(first.id, "deleted")
+    assert repository.active_memories(assistant.id, expert.id) == []
 
 
 def test_articles_api_does_not_500_when_search_persistence_fails(tmp_path: Path) -> None:

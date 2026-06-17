@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.6.0 - Memory And Expert Governance
+
+- Added assistant and expert active-status enforcement before generation, so disabled, archived,
+  or deleted writing assets cannot be used accidentally.
+- Added expert soft-delete lifecycle endpoints for disable, archive, delete, and restore.
+- Added Memory archive, soft-delete, and restore endpoints, and extended the testing console with
+  Memory lifecycle controls.
+- Added exact Memory de-duplication that merges repeated insights into an existing Memory and
+  increases its evidence count instead of creating unbounded duplicates.
+- Unified script-kill copywriting into the assistant-based generation path by supporting
+  `source_type=script` on article generation, using database assistants and experts instead of the
+  old standalone expert branch.
+- Renamed the testing console generation entry to "助手统一生成" and changed the old script page into
+  a script material library only.
+- Added regression coverage for inactive asset blocking, assistant-based script copywriting,
+  Memory de-duplication, soft deletion, and the updated UI.
+
 ## v1.5.1 - Web Search Failure Rollback Fix
 
 - Fixed article generation returning Internal Server Error when web search was enabled and search

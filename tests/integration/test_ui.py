@@ -8,8 +8,10 @@ def test_minimal_testing_ui_redirects_to_dashboard() -> None:
         response = client.get("/ui")
 
     assert response.status_code == 200
-    assert "剧本杀文案智能体测试后台" in response.text
+    assert "写作助手测试后台" in response.text
     assert "/ui/articles" in response.text
+    assert "剧本杀分支" not in response.text
+    assert "剧本资料库" in response.text
     assert "X-API-Key" in response.text
 
 
@@ -24,10 +26,12 @@ def test_ui_subpages_are_separate_and_show_required_fields() -> None:
     assert "创建助手" in assistants.text
 
     assert articles.status_code == 200
-    assert "标题或主题 <span class=\"required\">*</span>" in articles.text
+    assert "标题 / 主题 / 剧本名 <span class=\"required\">*</span>" in articles.text
+    assert "剧本杀文案" in articles.text
     assert "生成追踪" in articles.text
     assert "提交中..." in articles.text
 
     assert memories.status_code == 200
     assert "已启用记忆 active" in memories.text
+    assert "已归档" in memories.text
     assert "status=active" in memories.text

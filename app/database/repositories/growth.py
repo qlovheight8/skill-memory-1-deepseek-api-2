@@ -79,6 +79,44 @@ class GrowthRepository:
         assistant_id: int | None = None,
         expert_id: int | None = None,
     ) -> MemoryItem:
+        existing = self._find_duplicate_memory(
+            content=content,
+            memory_type=memory_type,
+            scope=scope,
+            assistant_id=assistant_id,
+            expert_id=expert_id,
+        )
+        if existing:
+            existing.evidence_count += 1
+            existing.confidence = round(max(existing.confidence, confidence), 2)
+            existing.metadata_json = {
+                **existing.metadata_json,
+                "last_duplicate_evidence": {
+                    "evidence_type": evidence_type,
+                    "evidence_id": evidence_id,
+                },
+            }
+            self._session.add(
+                MemoryEvidence(
+                    memory_id=existing.id,
+                    evidence_type=evidence_type,
+                    evidence_id=evidence_id,
+                    note=note,
+                )
+            )
+            self._session.add(
+                MemoryEvent(
+                    memory_id=existing.id,
+                    event_type="evidence_added",
+                    from_status=existing.status,
+                    to_status=existing.status,
+                    note=note or "Duplicate memory merged into existing item.",
+                )
+            )
+            self._session.commit()
+            self._session.refresh(existing)
+            return existing
+
         item = MemoryItem(
             assistant_id=assistant_id,
             expert_id=expert_id,
@@ -113,6 +151,31 @@ class GrowthRepository:
         self._session.refresh(item)
         return item
 
+    def _find_duplicate_memory(
+        self,
+        *,
+        content: str,
+        memory_type: str,
+        scope: str,
+        assistant_id: int | None,
+        expert_id: int | None,
+    ) -> MemoryItem | None:
+        statement = select(MemoryItem).where(
+            MemoryItem.content == content,
+            MemoryItem.memory_type == memory_type,
+            MemoryItem.scope == scope,
+            MemoryItem.status != "deleted",
+        )
+        if assistant_id is None:
+            statement = statement.where(MemoryItem.assistant_id.is_(None))
+        else:
+            statement = statement.where(MemoryItem.assistant_id == assistant_id)
+        if expert_id is None:
+            statement = statement.where(MemoryItem.expert_id.is_(None))
+        else:
+            statement = statement.where(MemoryItem.expert_id == expert_id)
+        return self._session.scalar(statement.order_by(MemoryItem.id.desc()))
+
     def list_memories(
         self,
         status: str | None = None,
@@ -132,6 +195,7 @@ class GrowthRepository:
         self,
         assistant_id: int | None = None,
         expert_id: int | None = None,
+        limit: int = 8,
     ) -> list[MemoryItem]:
         statement = select(MemoryItem).where(MemoryItem.status == "active")
         if assistant_id is not None:
@@ -140,7 +204,7 @@ class GrowthRepository:
             statement = statement.where(
                 or_(MemoryItem.expert_id.is_(None), MemoryItem.expert_id == expert_id)
             )
-        return list(self._session.scalars(statement.order_by(MemoryItem.id.desc())))
+        return list(self._session.scalars(statement.order_by(MemoryItem.id.desc()).limit(limit)))
 
     def get_memory(self, memory_id: int) -> MemoryItem | None:
         return self._session.get(MemoryItem, memory_id)

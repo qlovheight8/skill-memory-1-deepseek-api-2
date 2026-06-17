@@ -3,11 +3,14 @@ import json
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
+from app.agents.reviewer import ReviewerAgent
 from app.database.models.assistant import WritingAssistant, WritingExpert
+from app.database.models.script import Script
 from app.database.repositories.assistants import AssistantRepository, ExpertRepository
 from app.database.repositories.generations import GenerationRepository
 from app.database.repositories.growth import GrowthRepository
 from app.database.repositories.retrieval import RetrievalRepository
+from app.database.repositories.scripts import ScriptRepository
 from app.llm.gateway import LLMGateway, LLMProviderError
 from app.llm.schemas import ChatMessage
 from app.schemas.generations import ArticleGenerationRequest, ArticleGenerationResponse
@@ -34,18 +37,33 @@ class ArticleWorkflow:
         self._generations = GenerationRepository(session)
         self._growth = GrowthRepository(session)
         self._retrieval = RetrievalRepository(session)
+        self._scripts = ScriptRepository(session)
+        self._reviewer = ReviewerAgent()
         self._search_provider = search_provider or DisabledSearchProvider()
 
     async def run(self, request: ArticleGenerationRequest) -> ArticleGenerationResponse:
         assistant = self._get_assistant(request.assistant_id)
         expert = self._get_expert(request.expert_id, assistant.id)
+        script = self._get_script(request)
+        public_materials: list[str] = []
+        spoiler_materials: list[str] = []
+        if script:
+            public_materials = [
+                item.content for item in self._scripts.materials(script.id, spoiler_level="public")
+            ]
+            spoiler_materials = [
+                item.content for item in self._scripts.materials(script.id, spoiler_level="spoiler")
+            ]
         active_memories = self._growth.active_memories(
             assistant_id=assistant.id,
             expert_id=expert.id,
         )
         search_results = []
         warnings: list[str] = []
-        if request.allow_web_search:
+        should_search = request.allow_web_search and (
+            request.source_type == "general" or not public_materials
+        )
+        if should_search:
             try:
                 search_results = SearchService(self._session, self._search_provider).search(
                     request.topic,
@@ -71,11 +89,13 @@ class ArticleWorkflow:
             "expert_id": f"db:{expert.id}",
             "topic": request.topic,
             "word_count": request.word_count,
+            "source_type": request.source_type,
+            "script_id": script.id if script else None,
             "memory_ids": [item.id for item in active_memories],
             "search_result_ids": [item.id for item in search_results],
         }
         task = self._generations.create_task(
-            script_id=None,
+            script_id=script.id if script else None,
             assistant_id=assistant.id,
             platform=assistant.platform,
             user_instruction=request.requirements,
@@ -83,7 +103,7 @@ class ArticleWorkflow:
             expert_version="db-current",
             trace=trace,
             writing_expert_id=expert.id,
-            content_type="article",
+            content_type="script_copywriting" if script else "article",
         )
         for result in search_results:
             self._retrieval.add_generation_source(
@@ -99,6 +119,8 @@ class ArticleWorkflow:
                 assistant=assistant,
                 expert=expert,
                 request=request,
+                script=script,
+                public_materials=public_materials,
                 active_memories=[item.content for item in active_memories],
                 search_context=[
                     {
@@ -112,12 +134,20 @@ class ArticleWorkflow:
                     if item.conflict_status == "none"
                 ],
             )
+            review_status = "passed"
+            review_issues: list[dict[str, object]] = []
+            if script:
+                review = self._reviewer.review(draft.content, spoiler_materials)
+                review_status = "passed" if review.passed else "blocked"
+                review_issues = [issue.model_dump() for issue in review.issues]
+                if not review.passed:
+                    warnings.append("生成内容未通过剧本杀防剧透或夸张表达审核，请人工修改后再发布。")
             content = self._generations.add_content(
                 task.id,
                 1,
                 draft.content,
-                "passed",
-                [],
+                review_status,
+                review_issues,
             )
             self._generations.complete(task)
         except Exception as exc:
@@ -146,6 +176,8 @@ class ArticleWorkflow:
         assistant = self._assistants.get(assistant_id)
         if not assistant:
             raise ValueError(f"Assistant not found: {assistant_id}")
+        if assistant.status != "active":
+            raise ValueError(f"Assistant is not active: {assistant_id}")
         return assistant
 
     def _get_expert(self, expert_id: int, assistant_id: int) -> WritingExpert:
@@ -154,7 +186,18 @@ class ArticleWorkflow:
             raise ValueError(f"Expert not found: {expert_id}")
         if expert.assistant_id != assistant_id:
             raise ValueError("Expert does not belong to assistant")
+        if expert.status != "active":
+            raise ValueError(f"Expert is not active: {expert_id}")
         return expert
+
+    def _get_script(self, request: ArticleGenerationRequest) -> Script | None:
+        if request.source_type != "script":
+            return None
+        script_name = request.script_name or request.topic
+        script = self._scripts.get_by_name(script_name)
+        if not script:
+            raise ValueError(f"Script not found: {script_name}")
+        return script
 
     async def _generate_article(
         self,
@@ -162,12 +205,18 @@ class ArticleWorkflow:
         assistant: WritingAssistant,
         expert: WritingExpert,
         request: ArticleGenerationRequest,
+        script: Script | None,
+        public_materials: list[str],
         active_memories: list[str],
         search_context: list[dict[str, object]],
     ) -> ArticleDraft:
         forbidden_rules = assistant.forbidden_rules + expert.forbidden_rules
         prompt = {
-            "task": "Generate a Chinese article with candidate titles.",
+            "task": (
+                "Generate Chinese script-kill promotional copy with candidate titles."
+                if script
+                else "Generate a Chinese article with candidate titles."
+            ),
             "assistant": {
                 "name": assistant.name,
                 "platform": assistant.platform,
@@ -186,6 +235,17 @@ class ArticleWorkflow:
             "topic": request.topic,
             "word_count": request.word_count,
             "requirements": request.requirements,
+            "source_type": request.source_type,
+            "script": (
+                {
+                    "name": script.name,
+                    "summary": script.summary,
+                    "tags": script.tags,
+                    "public_materials": public_materials,
+                }
+                if script
+                else None
+            ),
             "active_memories": active_memories,
             "search_context": search_context,
             "forbidden_rules": forbidden_rules,

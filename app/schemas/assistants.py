@@ -1,6 +1,9 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+AssistantStatus = Literal["active", "disabled", "archived", "deleted"]
 
 
 class WritingAssistantCreate(BaseModel):
@@ -11,7 +14,7 @@ class WritingAssistantCreate(BaseModel):
     style_profile: str | None = None
     target_audience: str | None = None
     forbidden_rules: list[str] = Field(default_factory=list)
-    status: str = "active"
+    status: AssistantStatus = "active"
     metadata_json: dict[str, object] = Field(default_factory=dict)
 
 
@@ -23,7 +26,7 @@ class WritingAssistantUpdate(BaseModel):
     style_profile: str | None = None
     target_audience: str | None = None
     forbidden_rules: list[str] | None = None
-    status: str | None = None
+    status: AssistantStatus | None = None
     metadata_json: dict[str, object] | None = None
 
 

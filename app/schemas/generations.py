@@ -42,6 +42,8 @@ class ArticleGenerationRequest(BaseModel):
     word_count: int = Field(default=1200, ge=100, le=10000)
     requirements: str | None = None
     allow_web_search: bool = False
+    source_type: Literal["general", "script"] = "general"
+    script_name: str | None = Field(default=None, max_length=128)
 
 
 class ArticleGenerationResponse(BaseModel):

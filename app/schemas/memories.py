@@ -3,7 +3,15 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-MemoryStatus = Literal["candidate", "active", "rejected", "disabled", "deprecated"]
+MemoryStatus = Literal[
+    "candidate",
+    "active",
+    "rejected",
+    "disabled",
+    "deprecated",
+    "archived",
+    "deleted",
+]
 
 
 class MemoryResponse(BaseModel):

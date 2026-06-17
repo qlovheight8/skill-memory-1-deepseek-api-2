@@ -13,8 +13,8 @@ PAGES: list[tuple[str, str]] = [
     ("assistants", "3. 助手管理"),
     ("experts", "4. 专家管理"),
     ("cases", "5. 案例投喂"),
-    ("articles", "6. 通用文章生成"),
-    ("scripts", "7. 剧本杀分支"),
+    ("articles", "6. 助手统一生成"),
+    ("scripts", "7. 剧本资料库"),
     ("feedback", "8. 反馈成长"),
     ("memories", "9. 记忆审核"),
 ]
@@ -129,14 +129,16 @@ CONTENT = {
 """,
     "articles": r"""
 <section>
-  <h2>6. 通用文章生成</h2>
+  <h2>6. 助手统一生成</h2>
+  <div class="notice">所有内容都通过“助手 + 专家”生成。写今日头条、百家号、公众号文章，或剧本杀推文，都在这里选择对应助手和专家。</div>
   <div class="grid">
     <div><label>助手 <span class="required">*</span></label><select id="articleAssistantId" data-label="助手" required onchange="loadExperts()"></select></div>
     <div><label>专家 <span class="required">*</span></label><select id="articleExpertId" data-label="专家" required></select></div>
     <div><label>规定字数 <span class="required">*</span></label><input id="articleWordCount" data-label="规定字数" required type="number" value="1200" /></div>
     <div><label>联网搜索</label><select id="articleAllowSearch"><option value="false">不联网</option><option value="true">允许联网</option></select></div>
+    <div><label>内容类型</label><select id="articleSourceType"><option value="general">通用文章</option><option value="script">剧本杀文案</option></select></div>
   </div>
-  <label>标题或主题 <span class="required">*</span></label><input id="articleTopic" data-label="标题或主题" required placeholder="例如：AI写作工具进入本地生活行业" />
+  <label>标题 / 主题 / 剧本名 <span class="required">*</span></label><input id="articleTopic" data-label="标题或主题" required placeholder="例如：AI写作工具进入本地生活行业，或：童话镇" />
   <label>补充要求</label><textarea id="articleRequirements" placeholder="例如：今日头条风格，先给观点，再讲3个影响，结尾引导评论。"></textarea>
   <button id="generateArticleBtn" onclick="generateArticle()">生成标题与文章</button>
   <div id="pageStatus" class="status"></div>
@@ -147,8 +149,8 @@ CONTENT = {
 """,
     "scripts": r"""
 <section>
-  <h2>7. 剧本杀分支</h2>
-  <div class="notice">这一页保留旧能力：创建剧本资料，然后生成抖音风格剧本杀文案。</div>
+  <h2>7. 剧本资料库</h2>
+  <div class="notice">这里只管理剧本与资料。生成剧本杀文案请到“助手统一生成”，内容类型选择“剧本杀文案”，再选择你的剧本杀写作助手和专家。</div>
   <div class="grid">
     <div><label>剧本名 <span class="required">*</span></label><input id="scriptName" data-label="剧本名" required placeholder="例如：童话镇" /></div>
     <div><label>标签，英文逗号分隔</label><input id="scriptTags" placeholder="情感,沉浸" /></div>
@@ -162,14 +164,7 @@ CONTENT = {
   <label>资料标题</label><input id="materialTitle" value="测试资料" />
   <label>资料内容 <span class="required">*</span></label><textarea id="materialContent" data-label="资料内容"></textarea>
   <button id="addMaterialBtn" onclick="addMaterial()">添加资料</button>
-  <div class="grid">
-    <div><label>剧本名 <span class="required">*</span></label><input id="genScriptName" data-label="生成用剧本名" placeholder="例如：童话镇" /></div>
-    <div><label>旧专家</label><select id="legacyExpertId"><option value="">自动</option><option value="emotion">情感</option><option value="horror">恐怖</option><option value="comedy">搞笑</option><option value="reasoning">推理</option><option value="general">通用</option></select></div>
-  </div>
-  <label>生成要求</label><textarea id="legacyInstruction" placeholder="帮我写《童话镇》的抖音风格文案。"></textarea>
-  <button id="generateLegacyBtn" onclick="generateLegacyCopy()">生成剧本杀文案</button>
   <div id="pageStatus" class="status"></div>
-  <div id="legacyResult"></div>
 </section>
 """,
     "feedback": r"""
@@ -200,7 +195,7 @@ CONTENT = {
   <div id="candidateMemoryList"></div>
   <h3>已启用记忆 active</h3>
   <div id="activeMemoryList"></div>
-  <h3>已拒绝 / 已停用</h3>
+    <h3>已拒绝 / 已停用 / 已归档 / 已删除</h3>
   <div id="inactiveMemoryList"></div>
 </section>
 """,
@@ -260,7 +255,7 @@ SHELL = r"""
 <body data-page="__PAGE__">
   <header>
     <h1>写作助手测试后台</h1>
-    <p>剧本杀文案智能体测试后台 · v__VERSION__ · v1.5.0 多页面测试后台</p>
+    <p>写作助手测试后台 · v__VERSION__ · v1.6.0 记忆与专家治理增强版</p>
   </header>
   <main>
     <nav>__NAV__</nav>
@@ -428,7 +423,10 @@ SHELL = r"""
 
     async function loadExperts(preferredId = null) {
       const assistantId = valueOf("expertAssistantId") || valueOf("caseAssistantId") || valueOf("articleAssistantId") || valueOf("memoryAssistantId");
-      const suffix = assistantId ? `?assistant_id=${assistantId}` : "";
+      const query = [];
+      if (assistantId) query.push(`assistant_id=${assistantId}`);
+      if (["articles","cases"].includes(page)) query.push("status=active");
+      const suffix = query.length ? `?${query.join("&")}` : "";
       experts = await request(`/api/v1/experts${suffix}`);
       const options = [`<option value="">请选择专家</option>`].concat(experts.map(item => `<option value="${item.id}">ID ${item.id} · ${escapeHtml(item.name)} · ${escapeHtml(item.expert_type)}</option>`)).join("");
       ["caseExpertId","articleExpertId","memoryExpertId"].forEach(id => {
@@ -444,7 +442,12 @@ SHELL = r"""
     function renderExperts() {
       const node = document.getElementById("expertList");
       if (!node) return;
-      node.innerHTML = experts.map(item => `<div class="card"><strong>ID ${item.id} · ${escapeHtml(item.name)}</strong><p>助手 ID：${item.assistant_id} · 类型：${escapeHtml(item.expert_type)} · 状态：${escapeHtml(item.status)}</p><p>${escapeHtml(item.style_profile || "未设置风格")}</p></div>`).join("") || "<p class='muted'>暂无专家。</p>";
+      node.innerHTML = experts.map(item => {
+        const actions = item.status === "deleted"
+          ? `<button class="secondary" onclick="transitionExpert(${item.id}, 'restore')">恢复为停用</button>`
+          : `<button class="warn" onclick="transitionExpert(${item.id}, 'disable')">停用</button><button class="secondary" onclick="transitionExpert(${item.id}, 'archive')">归档</button><button class="bad" onclick="transitionExpert(${item.id}, 'delete')">删除</button>`;
+        return `<div class="card"><strong>ID ${item.id} · ${escapeHtml(item.name)}</strong><p>助手 ID：${item.assistant_id} · 类型：${escapeHtml(item.expert_type)} · 状态：${escapeHtml(item.status)}</p><p>${escapeHtml(item.style_profile || "未设置风格")}</p>${actions}</div>`;
+      }).join("") || "<p class='muted'>暂无专家。</p>";
     }
 
     async function createExpert() {
@@ -462,6 +465,13 @@ SHELL = r"""
         const item = await request("/api/v1/experts", {method:"POST", body:JSON.stringify(payload)});
         await loadExperts(item.id);
       }, "专家创建成功。");
+    }
+
+    async function transitionExpert(id, action) {
+      return withButton("loadExpertsBtn", "正在更新专家状态...", async () => {
+        await request(`/api/v1/experts/${id}/${action}`, {method:"POST", body:"{}"});
+        await loadExperts();
+      }, "专家状态已更新。");
     }
 
     function toggleCaseExpert() {
@@ -518,6 +528,8 @@ SHELL = r"""
           word_count: Number(document.getElementById("articleWordCount").value || 1200),
           requirements: document.getElementById("articleRequirements").value.trim() || null,
           allow_web_search: document.getElementById("articleAllowSearch").value === "true",
+          source_type: document.getElementById("articleSourceType").value,
+          script_name: document.getElementById("articleSourceType").value === "script" ? document.getElementById("articleTopic").value.trim() : null,
         };
         const data = await request("/api/v1/articles/generate", {method:"POST", body:JSON.stringify(payload)});
         renderArticle(data);
@@ -544,7 +556,6 @@ SHELL = r"""
         const payload = {name:valueOf("scriptName"), summary:valueOf("scriptSummary"), tags:tags("scriptTags")};
         const item = await request("/api/v1/scripts", {method:"POST", body:JSON.stringify(payload)});
         document.getElementById("materialScriptId").value = item.id;
-        document.getElementById("genScriptName").value = item.name;
       }, "剧本创建成功。");
     }
 
@@ -589,20 +600,24 @@ SHELL = r"""
         const active = await request(`/api/v1/memories?status=active${base}`);
         const rejected = await request(`/api/v1/memories?status=rejected${base}`);
         const disabled = await request(`/api/v1/memories?status=disabled${base}`);
-        renderMemoryList("candidateMemoryList", candidate, true);
-        renderMemoryList("activeMemoryList", active, false, true);
-        renderMemoryList("inactiveMemoryList", rejected.concat(disabled), false);
+        const archived = await request(`/api/v1/memories?status=archived${base}`);
+        const deleted = await request(`/api/v1/memories?status=deleted${base}`);
+        renderMemoryList("candidateMemoryList", candidate);
+        renderMemoryList("activeMemoryList", active);
+        renderMemoryList("inactiveMemoryList", rejected.concat(disabled, archived, deleted));
       }, "记忆已刷新。");
     }
 
-    function renderMemoryList(id, items, allowApprove, allowDisable = false) {
+    function renderMemoryList(id, items) {
       const node = document.getElementById(id);
       if (!node) return;
       node.innerHTML = items.map(item => {
-        const actions = allowApprove
-          ? `<button class="good" onclick="transitionMemory(${item.id}, 'approve')">批准</button><button class="bad" onclick="transitionMemory(${item.id}, 'reject')">拒绝</button><button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button>`
-          : allowDisable ? `<button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button>` : "";
-        return `<div class="card"><strong>记忆 ID ${item.id} · ${escapeHtml(item.memory_type)} · ${escapeHtml(item.status)}</strong><p>${escapeHtml(item.content)}</p><p>助手：${item.assistant_id || "全局"} · 专家：${item.expert_id || "-"} · 层级：${escapeHtml(item.scope)} · 置信度：${item.confidence}</p>${actions}</div>`;
+        let actions = "";
+        if (item.status === "candidate") actions = `<button class="good" onclick="transitionMemory(${item.id}, 'approve')">批准</button><button class="bad" onclick="transitionMemory(${item.id}, 'reject')">拒绝</button><button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button>`;
+        if (item.status === "active") actions = `<button class="warn" onclick="transitionMemory(${item.id}, 'disable')">停用</button>`;
+        if (item.status !== "deleted") actions += `<button class="secondary" onclick="transitionMemory(${item.id}, 'archive')">归档</button><button class="bad" onclick="transitionMemory(${item.id}, 'delete')">删除</button>`;
+        if (item.status === "deleted" || item.status === "archived") actions += `<button class="secondary" onclick="transitionMemory(${item.id}, 'restore')">恢复为停用</button>`;
+        return `<div class="card"><strong>记忆 ID ${item.id} · ${escapeHtml(item.memory_type)} · ${escapeHtml(item.status)}</strong><p>${escapeHtml(item.content)}</p><p>助手：${item.assistant_id || "全局"} · 专家：${item.expert_id || "-"} · 层级：${escapeHtml(item.scope)} · 置信度：${item.confidence} · 证据数：${item.evidence_count}</p>${actions}</div>`;
       }).join("") || "<p class='muted'>暂无记忆。</p>";
     }
 
