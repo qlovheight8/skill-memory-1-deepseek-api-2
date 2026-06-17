@@ -30,6 +30,36 @@ def test_feedback_diff_becomes_low_confidence_candidate_preference() -> None:
     )
 
     assert result is not None
-    assert result.confidence < 0.5
+    assert result.confidence < 0.6
     assert "夸张" in result.content
 
+
+def test_feedback_analyzer_creates_specific_memory_from_tags_and_comment() -> None:
+    result = FeedbackAnalyzer().analyze(
+        original_content="这是一篇普通文章，内容比较散。",
+        edited_content="先给明确结论：AI写作正在改变本地生活。再用案例和数据解释原因。",
+        rating="good",
+        reason_tags=["观点强", "结构清晰"],
+        comment="以后开头先下判断，别绕太久。",
+    )
+
+    assert result is not None
+    assert "明确观点" in result.content
+    assert "层次清楚" in result.content
+    assert "以后开头先下判断" in result.content
+    assert result.confidence > 0.5
+
+
+def test_bad_feedback_without_edit_stays_low_but_not_constant_when_tags_exist() -> None:
+    result = FeedbackAnalyzer().analyze(
+        original_content="这是一篇测试文章。",
+        edited_content=None,
+        rating="bad",
+        reason_tags=["标题弱", "信息少"],
+        comment=None,
+    )
+
+    assert result is not None
+    assert "标题更有信息量" in result.content
+    assert "补充更多事实" in result.content
+    assert result.confidence == 0.33

@@ -37,6 +37,7 @@ def create_feedback(
         edited_content=payload.edited_content,
         rating=payload.rating,
         reason_tags=payload.reason_tags,
+        comment=payload.comment,
     )
     if preference:
         memory_scope = "expert" if content.task.writing_expert_id else "assistant"

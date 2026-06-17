@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.4.1 - Feedback Memory Extraction Fix
+
+- Improved feedback-derived Memory extraction so candidates are based on reason tags, comments,
+  edited content keywords, structure signals, and length changes instead of mostly defaulting to
+  "shorter and more restrained".
+- Made feedback Memory confidence vary by evidence strength while still keeping single-feedback
+  memories as candidates that require manual approval.
+- Added unit coverage for specific feedback tags, comments, and bad-feedback confidence behavior.
+
 ## v1.4.0 - Layered Assistant And Expert Growth
 
 - Added expert-scoped case feeding so examples can train either an assistant or a specific expert.
