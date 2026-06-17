@@ -29,13 +29,25 @@ class GrowthRepository:
         self,
         assistant_id: int | None = None,
         expert_id: int | None = None,
+        status: str | None = None,
     ) -> list[WritingCase]:
         statement = select(WritingCase)
         if assistant_id is not None:
             statement = statement.where(WritingCase.assistant_id == assistant_id)
         if expert_id is not None:
             statement = statement.where(WritingCase.expert_id == expert_id)
+        if status:
+            statement = statement.where(WritingCase.status == status)
         return list(self._session.scalars(statement.order_by(WritingCase.id.desc())))
+
+    def transition_case(self, case_id: int, status: str) -> WritingCase:
+        item = self._session.get(WritingCase, case_id)
+        if not item:
+            raise ValueError(f"Case not found: {case_id}")
+        item.status = status
+        self._session.commit()
+        self._session.refresh(item)
+        return item
 
     def create_insight(
         self,

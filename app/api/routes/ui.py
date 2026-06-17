@@ -17,6 +17,7 @@ PAGES: list[tuple[str, str]] = [
     ("scripts", "7. 剧本资料库"),
     ("feedback", "8. 反馈成长"),
     ("memories", "9. 记忆审核"),
+    ("trash", "10. 回收站"),
 ]
 
 
@@ -81,6 +82,8 @@ CONTENT = {
   <button id="createAssistantBtn" onclick="createAssistant()">创建助手</button>
   <button class="secondary" id="loadAssistantsBtn" onclick="loadAssistants()">刷新助手</button>
   <div id="pageStatus" class="status"></div>
+  <h3>列表筛选</h3>
+  <label>状态</label><select id="assistantListStatus" onchange="loadAssistants()"><option value="active">active</option><option value="disabled">disabled</option><option value="">全部</option></select>
   <h3>助手列表</h3>
   <div id="assistantList"></div>
 </section>
@@ -101,6 +104,8 @@ CONTENT = {
   <button id="createExpertBtn" onclick="createExpert()">创建专家</button>
   <button class="secondary" id="loadExpertsBtn" onclick="loadExperts()">刷新专家</button>
   <div id="pageStatus" class="status"></div>
+  <h3>列表筛选</h3>
+  <label>状态</label><select id="expertListStatus" onchange="loadExperts()"><option value="active">active</option><option value="disabled">disabled</option><option value="">全部</option></select>
   <h3>专家列表</h3>
   <div id="expertList"></div>
 </section>
@@ -123,6 +128,8 @@ CONTENT = {
   <button id="createCaseExtractBtn" onclick="createCase(true)">保存并提炼记忆</button>
   <button class="secondary" id="loadCasesBtn" onclick="loadCases()">刷新案例</button>
   <div id="pageStatus" class="status"></div>
+  <h3>列表筛选</h3>
+  <label>状态</label><select id="caseListStatus" onchange="loadCases()"><option value="active">active</option><option value="disabled">disabled</option><option value="">全部</option></select>
   <h3>案例列表</h3>
   <div id="caseList"></div>
 </section>
@@ -197,6 +204,22 @@ CONTENT = {
   <div id="activeMemoryList"></div>
     <h3>已拒绝 / 已停用 / 已归档 / 已删除</h3>
   <div id="inactiveMemoryList"></div>
+</section>
+""",
+    "trash": r"""
+<section>
+  <h2>10. 回收站</h2>
+  <div class="notice">这里集中显示已归档和已删除的数据。恢复后会变成 disabled，需要你确认后再手动改为 active 使用。</div>
+  <button id="loadTrashBtn" onclick="loadTrash()">刷新回收站</button>
+  <div id="pageStatus" class="status"></div>
+  <h3>助手</h3>
+  <div id="trashAssistants"></div>
+  <h3>专家</h3>
+  <div id="trashExperts"></div>
+  <h3>案例</h3>
+  <div id="trashCases"></div>
+  <h3>记忆</h3>
+  <div id="trashMemories"></div>
 </section>
 """,
 }
@@ -282,6 +305,7 @@ SHELL = r"""
       if (["assistants","experts","cases","articles","memories"].includes(page)) await loadAssistants();
       if (page === "cases") await loadCases();
       if (page === "memories") await loadMemories();
+      if (page === "trash") await loadTrash();
     }
 
     function headers() {
@@ -386,7 +410,14 @@ SHELL = r"""
     }
 
     async function loadAssistants(preferredId = null) {
-      assistants = await request("/api/v1/assistants");
+      const query = [];
+      if (page === "assistants") {
+        const status = valueOf("assistantListStatus");
+        if (status) query.push(`status=${status}`);
+      } else {
+        query.push("status=active");
+      }
+      assistants = await request(`/api/v1/assistants${query.length ? `?${query.join("&")}` : ""}`);
       const options = [`<option value="">请选择助手</option>`].concat(assistants.map(item => `<option value="${item.id}">ID ${item.id} · ${escapeHtml(item.name)} · ${escapeHtml(item.platform)}</option>`)).join("");
       ["expertAssistantId","caseAssistantId","articleAssistantId","memoryAssistantId"].forEach(id => {
         const node = document.getElementById(id);
@@ -402,7 +433,12 @@ SHELL = r"""
     function renderAssistants() {
       const node = document.getElementById("assistantList");
       if (!node) return;
-      node.innerHTML = assistants.map(item => `<div class="card"><strong>ID ${item.id} · ${escapeHtml(item.name)}</strong><p>平台：${escapeHtml(item.platform)} · 默认字数：${item.default_word_count}</p><p>${escapeHtml(item.style_profile || "未设置风格")}</p></div>`).join("") || "<p class='muted'>暂无助手。</p>";
+      node.innerHTML = assistants.map(item => {
+        const actions = item.status === "deleted"
+          ? `<button class="secondary" onclick="transitionAssistant(${item.id}, 'restore')">恢复为停用</button>`
+          : `<button class="warn" onclick="transitionAssistant(${item.id}, 'disable')">停用</button><button class="secondary" onclick="transitionAssistant(${item.id}, 'archive')">归档</button><button class="bad" onclick="transitionAssistant(${item.id}, 'delete')">删除</button>`;
+        return `<div class="card"><strong>ID ${item.id} · ${escapeHtml(item.name)}</strong><p>平台：${escapeHtml(item.platform)} · 状态：${escapeHtml(item.status)} · 默认字数：${item.default_word_count}</p><p>${escapeHtml(item.style_profile || "未设置风格")}</p>${actions}</div>`;
+      }).join("") || "<p class='muted'>暂无助手。</p>";
     }
 
     async function createAssistant() {
@@ -421,11 +457,23 @@ SHELL = r"""
       }, "助手创建成功。");
     }
 
+    async function transitionAssistant(id, action) {
+      return withButton("loadAssistantsBtn", "正在更新助手状态...", async () => {
+        await request(`/api/v1/assistants/${id}/${action}`, {method:"POST", body:"{}"});
+        await loadAssistants();
+      }, "助手状态已更新。");
+    }
+
     async function loadExperts(preferredId = null) {
       const assistantId = valueOf("expertAssistantId") || valueOf("caseAssistantId") || valueOf("articleAssistantId") || valueOf("memoryAssistantId");
       const query = [];
       if (assistantId) query.push(`assistant_id=${assistantId}`);
-      if (["articles","cases"].includes(page)) query.push("status=active");
+      if (page === "experts") {
+        const status = valueOf("expertListStatus");
+        if (status) query.push(`status=${status}`);
+      } else if (["articles","cases"].includes(page)) {
+        query.push("status=active");
+      }
       const suffix = query.length ? `?${query.join("&")}` : "";
       experts = await request(`/api/v1/experts${suffix}`);
       const options = [`<option value="">请选择专家</option>`].concat(experts.map(item => `<option value="${item.id}">ID ${item.id} · ${escapeHtml(item.name)} · ${escapeHtml(item.expert_type)}</option>`)).join("");
@@ -504,11 +552,20 @@ SHELL = r"""
 
     async function loadCases() {
       const assistantId = valueOf("caseAssistantId");
-      const suffix = assistantId ? `?assistant_id=${assistantId}` : "";
+      const query = [];
+      if (assistantId) query.push(`assistant_id=${assistantId}`);
+      const status = valueOf("caseListStatus") || "active";
+      if (status) query.push(`status=${status}`);
+      const suffix = query.length ? `?${query.join("&")}` : "";
       const items = await request(`/api/v1/cases${suffix}`);
       const node = document.getElementById("caseList");
       if (!node) return;
-      node.innerHTML = items.map(item => `<div class="card"><strong>ID ${item.id} · ${escapeHtml(item.title)}</strong><p>助手：${item.assistant_id || "全局"} · 专家：${item.expert_id || "-"} · 层级：${escapeHtml(item.memory_scope)}</p><button class="secondary" onclick="extractCase(${item.id})">提炼候选记忆</button></div>`).join("") || "<p class='muted'>暂无案例。</p>";
+      node.innerHTML = items.map(item => {
+        const actions = item.status === "active"
+          ? `<button class="secondary" onclick="extractCase(${item.id})">提炼候选记忆</button><button class="warn" onclick="transitionCase(${item.id}, 'disable')">停用</button><button class="secondary" onclick="transitionCase(${item.id}, 'archive')">归档</button><button class="bad" onclick="transitionCase(${item.id}, 'delete')">删除</button>`
+          : item.status === "deleted" ? `<button class="secondary" onclick="transitionCase(${item.id}, 'restore')">恢复为停用</button>` : `<button class="secondary" onclick="transitionCase(${item.id}, 'restore')">恢复为停用</button><button class="bad" onclick="transitionCase(${item.id}, 'delete')">删除</button>`;
+        return `<div class="card"><strong>ID ${item.id} · ${escapeHtml(item.title)}</strong><p>助手：${item.assistant_id || "全局"} · 专家：${item.expert_id || "-"} · 层级：${escapeHtml(item.memory_scope)} · 状态：${escapeHtml(item.status)}</p>${actions}</div>`;
+      }).join("") || "<p class='muted'>暂无案例。</p>";
     }
 
     async function extractCase(id) {
@@ -516,6 +573,13 @@ SHELL = r"""
         await request(`/api/v1/cases/${id}/extract`, {method:"POST", body:"{}"});
         await loadCases();
       }, "候选记忆提炼成功。");
+    }
+
+    async function transitionCase(id, action) {
+      return withButton("loadCasesBtn", "正在更新案例状态...", async () => {
+        await request(`/api/v1/cases/${id}/${action}`, {method:"POST", body:"{}"});
+        await loadCases();
+      }, "案例状态已更新。");
     }
 
     async function generateArticle() {
@@ -631,6 +695,38 @@ SHELL = r"""
     function valueOf(id) {
       const node = document.getElementById(id);
       return node ? String(node.value || "").trim() : "";
+    }
+
+    async function loadTrash() {
+      return withButton("loadTrashBtn", "正在刷新回收站...", async () => {
+        const [archivedAssistants, deletedAssistants, archivedExperts, deletedExperts, archivedCases, deletedCases, archivedMemories, deletedMemories] = await Promise.all([
+          request("/api/v1/assistants?status=archived"),
+          request("/api/v1/assistants?status=deleted"),
+          request("/api/v1/experts?status=archived"),
+          request("/api/v1/experts?status=deleted"),
+          request("/api/v1/cases?status=archived"),
+          request("/api/v1/cases?status=deleted"),
+          request("/api/v1/memories?status=archived"),
+          request("/api/v1/memories?status=deleted"),
+        ]);
+        renderTrashCards("trashAssistants", archivedAssistants.concat(deletedAssistants), "assistants", item => `${item.name} · ${item.platform}`);
+        renderTrashCards("trashExperts", archivedExperts.concat(deletedExperts), "experts", item => `${item.name} · ${item.expert_type}`);
+        renderTrashCards("trashCases", archivedCases.concat(deletedCases), "cases", item => `${item.title} · ${item.memory_scope}`);
+        renderTrashCards("trashMemories", archivedMemories.concat(deletedMemories), "memories", item => `${item.memory_type} · ${item.scope}`);
+      }, "回收站已刷新。");
+    }
+
+    function renderTrashCards(id, items, resource, labeler) {
+      const node = document.getElementById(id);
+      if (!node) return;
+      node.innerHTML = items.map(item => `<div class="card"><strong>ID ${item.id} · ${escapeHtml(labeler(item))}</strong><p>状态：${escapeHtml(item.status)}</p><button class="secondary" onclick="restoreTrash('${resource}', ${item.id})">恢复为停用</button></div>`).join("") || "<p class='muted'>暂无回收站数据。</p>";
+    }
+
+    async function restoreTrash(resource, id) {
+      return withButton("loadTrashBtn", "正在恢复...", async () => {
+        await request(`/api/v1/${resource}/${id}/restore`, {method:"POST", body:"{}"});
+        await loadTrash();
+      }, "已恢复为停用状态。");
     }
 
     if (page === "feedback") {

@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.6.2 - Cleanup Filters And Recycle Bin
+
+- Added `status` lifecycle support for fed writing cases with migration `0008`, enabling active,
+  disabled, archived, and deleted case states.
+- Added assistant lifecycle endpoints for disable, archive, soft delete, and restore.
+- Added case lifecycle endpoints for disable, archive, soft delete, and restore; inactive cases can
+  no longer be extracted into new candidate memories.
+- Added list filtering for assistants, experts, cases, and recycle-bin data so normal management
+  pages can stay focused on active or disabled items.
+- Added a testing-console recycle bin for archived and deleted assistants, experts, cases, and
+  memories, with restore actions that bring items back as disabled.
+- Added regression coverage for assistant and case cleanup lifecycle behavior and the recycle-bin UI.
+
 ## v1.6.1 - Article Output Parsing Resilience
 
 - Fixed assistant-based content generation failing with `Article writer returned invalid structured

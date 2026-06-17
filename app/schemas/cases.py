@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+CaseStatus = Literal["active", "disabled", "archived", "deleted"]
+
 
 class CaseCreate(BaseModel):
     assistant_id: int | None = None
@@ -15,6 +17,13 @@ class CaseCreate(BaseModel):
     source_type: str = "manual"
     source_url: str | None = None
     quality_score: float | None = Field(default=None, ge=0, le=10)
+    status: CaseStatus = "active"
+
+
+class CaseStatusResponse(BaseModel):
+    id: int
+    previous_status: str
+    status: str
 
 
 class CaseResponse(CaseCreate):

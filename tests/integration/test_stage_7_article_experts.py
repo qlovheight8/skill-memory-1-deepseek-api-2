@@ -515,6 +515,61 @@ def test_memory_dedupe_and_soft_delete_lifecycle(tmp_path: Path) -> None:
     assert repository.active_memories(assistant.id, expert.id) == []
 
 
+def test_assistant_and_case_cleanup_lifecycle_api(tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{(tmp_path / 'stage7-cleanup.db').as_posix()}")
+    Base.metadata.create_all(engine)
+
+    def override_db() -> Generator[Session, None, None]:
+        with Session(engine) as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override_db
+    try:
+        with TestClient(app) as client:
+            assistant = client.post(
+                "/api/v1/assistants",
+                json={"name": "待清理助手", "platform": "toutiao"},
+            ).json()
+            archived = client.post(f"/api/v1/assistants/{assistant['id']}/archive")
+            assert archived.status_code == 200
+            assert archived.json()["status"] == "archived"
+            assert client.get("/api/v1/assistants?status=active").json() == []
+            restored = client.post(f"/api/v1/assistants/{assistant['id']}/restore")
+            assert restored.status_code == 200
+            assert restored.json()["status"] == "disabled"
+
+            active_assistant = client.patch(
+                f"/api/v1/assistants/{assistant['id']}",
+                json={"status": "active"},
+            ).json()
+            case_response = client.post(
+                "/api/v1/cases",
+                json={
+                    "assistant_id": active_assistant["id"],
+                    "memory_scope": "assistant",
+                    "title": "待清理案例",
+                    "content": "开头先给判断，再讲原因。",
+                    "platform": "toutiao",
+                    "quality_score": 8,
+                },
+            )
+            assert case_response.status_code == 201
+            case_id = case_response.json()["id"]
+            assert case_response.json()["status"] == "active"
+            deleted = client.post(f"/api/v1/cases/{case_id}/delete")
+            assert deleted.status_code == 200
+            assert deleted.json()["status"] == "deleted"
+            assert client.get("/api/v1/cases?status=active").json() == []
+            assert client.get("/api/v1/cases?status=deleted").json()[0]["id"] == case_id
+            extraction = client.post(f"/api/v1/cases/{case_id}/extract")
+            assert extraction.status_code == 400
+            restored_case = client.post(f"/api/v1/cases/{case_id}/restore")
+            assert restored_case.status_code == 200
+            assert restored_case.json()["status"] == "disabled"
+    finally:
+        app.dependency_overrides.clear()
+
+
 def test_articles_api_does_not_500_when_search_persistence_fails(tmp_path: Path) -> None:
     engine = create_engine(f"sqlite:///{(tmp_path / 'stage7-search-api.db').as_posix()}")
     Base.metadata.create_all(engine)

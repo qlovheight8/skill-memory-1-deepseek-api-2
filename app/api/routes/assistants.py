@@ -67,3 +67,47 @@ def update_assistant(
     if not item:
         raise HTTPException(status_code=404, detail="Assistant not found")
     return WritingAssistantResponse.model_validate(item)
+
+
+@router.post("/{assistant_id}/disable", response_model=WritingAssistantResponse)
+def disable_assistant(
+    assistant_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingAssistantResponse:
+    return _transition_assistant(assistant_id, "disabled", db)
+
+
+@router.post("/{assistant_id}/archive", response_model=WritingAssistantResponse)
+def archive_assistant(
+    assistant_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingAssistantResponse:
+    return _transition_assistant(assistant_id, "archived", db)
+
+
+@router.post("/{assistant_id}/delete", response_model=WritingAssistantResponse)
+def delete_assistant(
+    assistant_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingAssistantResponse:
+    return _transition_assistant(assistant_id, "deleted", db)
+
+
+@router.post("/{assistant_id}/restore", response_model=WritingAssistantResponse)
+def restore_assistant(
+    assistant_id: int,
+    db: Annotated[Session, Depends(get_db)],
+) -> WritingAssistantResponse:
+    return _transition_assistant(assistant_id, "disabled", db)
+
+
+def _transition_assistant(
+    assistant_id: int,
+    status_value: str,
+    db: Session,
+) -> WritingAssistantResponse:
+    repository = AssistantRepository(db)
+    item = repository.update(assistant_id, WritingAssistantUpdate(status=status_value))
+    if not item:
+        raise HTTPException(status_code=404, detail="Assistant not found")
+    return WritingAssistantResponse.model_validate(item)

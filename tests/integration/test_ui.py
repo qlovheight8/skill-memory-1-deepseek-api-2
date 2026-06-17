@@ -20,6 +20,7 @@ def test_ui_subpages_are_separate_and_show_required_fields() -> None:
         assistants = client.get("/ui/assistants")
         articles = client.get("/ui/articles")
         memories = client.get("/ui/memories")
+        trash = client.get("/ui/trash")
 
     assert assistants.status_code == 200
     assert "助手名称 <span class=\"required\">*</span>" in assistants.text
@@ -35,3 +36,8 @@ def test_ui_subpages_are_separate_and_show_required_fields() -> None:
     assert "已启用记忆 active" in memories.text
     assert "已归档" in memories.text
     assert "status=active" in memories.text
+
+    assert trash.status_code == 200
+    assert "回收站" in trash.text
+    assert "status=deleted" in trash.text
+    assert "恢复为停用" in trash.text

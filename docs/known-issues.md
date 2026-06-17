@@ -16,3 +16,6 @@
   remains a manual operation.
 - v1.6.0 uses soft deletion for experts and Memory. Deleted items stay in the database for trace
   and rollback safety, but active generation excludes them.
+- v1.6.2 extends soft deletion and recycle-bin recovery to assistants and fed writing cases. Restore
+  returns items to `disabled`, not `active`, so users must intentionally re-enable anything they want
+  to use again.

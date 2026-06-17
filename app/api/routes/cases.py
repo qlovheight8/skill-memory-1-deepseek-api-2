@@ -12,6 +12,8 @@ from app.schemas.cases import (
     CaseExtractionResponse,
     CaseInsightResponse,
     CaseResponse,
+    CaseStatus,
+    CaseStatusResponse,
 )
 from app.services.insight_extractor import CaseInsightExtractor
 
@@ -29,12 +31,14 @@ def list_cases(
     db: Annotated[Session, Depends(get_db)],
     assistant_id: Annotated[int | None, Query()] = None,
     expert_id: Annotated[int | None, Query()] = None,
+    status: Annotated[CaseStatus | None, Query()] = None,
 ) -> list[CaseResponse]:
     return [
         CaseResponse.model_validate(item)
         for item in GrowthRepository(db).list_cases(
             assistant_id=assistant_id,
             expert_id=expert_id,
+            status=status,
         )
     ]
 
@@ -45,6 +49,8 @@ def extract_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseE
     case = repository.get_case(case_id)
     if not case:
         raise HTTPException(status_code=404, detail="Case not found")
+    if case.status != "active":
+        raise HTTPException(status_code=400, detail="Case is not active")
     draft = CaseInsightExtractor().extract(case)
     insight = repository.create_insight(
         case_id=case.id,
@@ -90,6 +96,40 @@ def list_insights(
     if not repository.get_case(case_id):
         raise HTTPException(status_code=404, detail="Case not found")
     return [CaseInsightResponse.model_validate(item) for item in repository.list_insights(case_id)]
+
+
+@router.post("/{case_id}/disable", response_model=CaseStatusResponse)
+def disable_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseStatusResponse:
+    return _transition_case(case_id, "disabled", db)
+
+
+@router.post("/{case_id}/archive", response_model=CaseStatusResponse)
+def archive_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseStatusResponse:
+    return _transition_case(case_id, "archived", db)
+
+
+@router.post("/{case_id}/delete", response_model=CaseStatusResponse)
+def delete_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseStatusResponse:
+    return _transition_case(case_id, "deleted", db)
+
+
+@router.post("/{case_id}/restore", response_model=CaseStatusResponse)
+def restore_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseStatusResponse:
+    return _transition_case(case_id, "disabled", db)
+
+
+def _transition_case(
+    case_id: int,
+    status_value: str,
+    db: Session,
+) -> CaseStatusResponse:
+    repository = GrowthRepository(db)
+    item = repository.get_case(case_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Case not found")
+    previous = item.status
+    updated = repository.transition_case(case_id, status_value)
+    return CaseStatusResponse(id=updated.id, previous_status=previous, status=updated.status)
 
 
 def _validate_case_target(payload: CaseCreate, db: Session) -> None:
