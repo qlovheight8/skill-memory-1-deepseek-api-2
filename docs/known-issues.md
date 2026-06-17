@@ -30,3 +30,5 @@
 - v1.7.0 supports no-code growth through assistant and expert configuration, fed cases, feedback,
   candidate Memory, and manual approval. It still does not auto-publish, ingest real platform
   performance data, or automatically activate every extracted Memory.
+- v1.7.1 can initialize starter assistants and experts for a blank database. These are only starter
+  profiles; they still need real case feeding and approved Memory before they become personalized.

@@ -7,16 +7,29 @@ from app.api.security import require_api_key
 from app.database.repositories.assistants import AssistantRepository
 from app.database.session import get_db
 from app.schemas.assistants import (
+    BootstrapWorkspaceResponse,
     WritingAssistantCreate,
     WritingAssistantResponse,
     WritingAssistantUpdate,
 )
+from app.services.default_workspace import bootstrap_default_workspace
 
 router = APIRouter(
     prefix="/assistants",
     tags=["assistants"],
     dependencies=[Depends(require_api_key)],
 )
+
+
+@router.post(
+    "/bootstrap-defaults",
+    response_model=BootstrapWorkspaceResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def bootstrap_defaults(
+    db: Annotated[Session, Depends(get_db)],
+) -> BootstrapWorkspaceResponse:
+    return BootstrapWorkspaceResponse.model_validate(bootstrap_default_workspace(db))
 
 
 @router.post("", response_model=WritingAssistantResponse, status_code=status.HTTP_201_CREATED)

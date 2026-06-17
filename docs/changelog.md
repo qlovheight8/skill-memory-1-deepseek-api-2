@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.7.1 - Default Workspace Bootstrap
+
+- Added an idempotent default workspace bootstrap for a clean database with no assistants.
+- The bootstrap creates a 今日头条八卦文章助手 and a 剧本杀文案助手 with four starter writing
+  experts, but does not create cases, memories, or generated test content.
+- Added `POST /api/v1/assistants/bootstrap-defaults`, a command-line bootstrap script, and a
+  minimal testing-console button on the assistant management page.
+- Added regression coverage to ensure repeated bootstrap calls do not duplicate assistants or
+  experts.
+
 ## v1.7.0 - No-Code Assistant Training
 
 - Added assistant training summaries under `/api/v1/admin/assistants/{assistant_id}/training`

@@ -45,3 +45,24 @@ class WritingAssistantResponse(BaseModel):
     metadata_json: dict[str, object]
     created_at: datetime
     updated_at: datetime
+
+
+class BootstrapWorkspaceItem(BaseModel):
+    id: int
+    name: str
+    created: bool
+    status: str
+
+
+class BootstrapExpertItem(BaseModel):
+    id: int
+    assistant_id: int
+    name: str
+    expert_type: str
+    created: bool
+    status: str
+
+
+class BootstrapWorkspaceResponse(BaseModel):
+    assistants: list[BootstrapWorkspaceItem]
+    experts: list[BootstrapExpertItem]

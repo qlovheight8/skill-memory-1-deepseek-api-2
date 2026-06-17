@@ -82,6 +82,7 @@ CONTENT = {
   </div>
   <label>助手整体风格</label><textarea id="assistantStyle" placeholder="例如：观点明确，信息密度高，段落短，适合信息流阅读。"></textarea>
   <label>禁忌规则，英文逗号分隔</label><input id="assistantForbidden" placeholder="标题党过度,虚假承诺,绝对化表达" />
+  <button id="bootstrapDefaultsBtn" onclick="bootstrapDefaults()">初始化默认 A/B 助手</button>
   <button id="createAssistantBtn" onclick="createAssistant()">创建助手</button>
   <button class="secondary" id="loadAssistantsBtn" onclick="loadAssistants()">刷新助手</button>
   <div id="pageStatus" class="status"></div>
@@ -471,6 +472,13 @@ SHELL = r"""
         const item = await request("/api/v1/assistants", {method:"POST", body:JSON.stringify(payload)});
         await loadAssistants(item.id);
       }, "助手创建成功。");
+    }
+
+    async function bootstrapDefaults() {
+      return withButton("bootstrapDefaultsBtn", "正在初始化默认助手...", async () => {
+        await request("/api/v1/assistants/bootstrap-defaults", {method:"POST", body:"{}"});
+        await loadAssistants();
+      }, "默认 A/B 助手已初始化。");
     }
 
     async function transitionAssistant(id, action) {
