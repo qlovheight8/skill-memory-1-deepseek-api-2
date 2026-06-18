@@ -106,3 +106,7 @@ class AssistantTrainingSummaryResponse(BaseModel):
     recent_generations: list[TrainingGenerationPreview]
     memory_usage: list[TrainingMemoryUsage]
     diversity: dict[str, object] = Field(default_factory=dict)
+    dimension_coverage: dict[str, int] = Field(default_factory=dict)
+    memory_effectiveness: list[dict[str, object]] = Field(default_factory=list)
+    low_effect_memories: list[int] = Field(default_factory=list)
+    training_recommendations: list[str] = Field(default_factory=list)

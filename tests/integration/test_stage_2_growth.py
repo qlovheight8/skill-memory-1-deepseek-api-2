@@ -159,6 +159,6 @@ def test_feedback_api_creates_candidate_memory_without_activating(tmp_path: Path
             memories = list(session.scalars(select(MemoryItem)))
             assert len(memories) == 1
             assert memories[0].status == "candidate"
-            assert memories[0].memory_type == "store_preference"
+            assert memories[0].memory_type == "length_rule"
     finally:
         app.dependency_overrides.clear()

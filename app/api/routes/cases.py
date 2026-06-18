@@ -62,31 +62,43 @@ def extract_case(case_id: int, db: Annotated[Session, Depends(get_db)]) -> CaseE
         structure=draft.structure,
         risks=draft.risks,
     )
-    memory = repository.create_memory(
-        memory_type=draft.memory_type,
-        content=draft.memory_content,
-        confidence=draft.confidence,
-        metadata_json={
-            "case_id": case.id,
-            "assistant_id": case.assistant_id,
-            "expert_id": case.expert_id,
-            "memory_scope": case.memory_scope,
-            "platform": case.platform,
-            "script_tags": case.script_tags,
-            **draft.metadata,
-        },
-        evidence_type="case_insight",
-        evidence_id=insight.id,
-        assistant_id=case.assistant_id,
-        expert_id=case.expert_id,
-        scope=case.memory_scope,
-        note="Candidate memory extracted from a fed writing case; requires approval.",
-    )
+    memories = [
+        repository.create_memory(
+            memory_type=memory_draft.memory_type,
+            content=memory_draft.content,
+            confidence=min(round(memory_draft.confidence, 2), 0.9),
+            metadata_json={
+                "case_id": case.id,
+                "assistant_id": case.assistant_id,
+                "expert_id": case.expert_id,
+                "memory_scope": case.memory_scope,
+                "platform": case.platform,
+                "script_tags": case.script_tags,
+                "dimension": memory_draft.dimension,
+                **draft.metadata,
+                **memory_draft.metadata,
+            },
+            evidence_type="case_insight",
+            evidence_id=insight.id,
+            assistant_id=case.assistant_id,
+            expert_id=case.expert_id,
+            scope=case.memory_scope,
+            note=(
+                f"Candidate {memory_draft.dimension} memory extracted from a fed writing case; "
+                "requires approval."
+            ),
+        )
+        for memory_draft in draft.memory_drafts
+    ]
+    if not memories:
+        raise HTTPException(status_code=400, detail="No trainable dimensions found in case")
     return CaseExtractionResponse(
         case_id=case.id,
         insight=CaseInsightResponse.model_validate(insight),
-        memory_id=memory.id,
-        memory_status=memory.status,
+        memory_id=memories[0].id,
+        memory_ids=[item.id for item in memories],
+        dimensions=[item.dimension for item in draft.memory_drafts],
+        memory_status=memories[0].status,
     )
 
 

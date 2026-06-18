@@ -35,3 +35,6 @@
 - v1.8.0 adds lightweight Memory governance and diversity control, but duplicate and conflict
   detection are still rule-based. It does not replace future vector retrieval, real platform
   performance feedback, or human judgment for high-risk gossip, factual claims, and script spoilers.
+- v1.9.0 makes case and feedback training dimension-aware and auditable. Extraction, relevance,
+  duplicate detection, and effectiveness recommendations remain deterministic and rule-based;
+  users must still review candidate Memory and verify factual, rights, spoiler, and safety risks.

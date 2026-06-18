@@ -127,6 +127,9 @@ CONTENT = {
   <label>案例标题 <span class="required">*</span></label><input id="caseTitle" data-label="案例标题" required placeholder="例如：头条高赞新闻评论案例" />
   <label>案例标签，英文逗号分隔</label><input id="caseTags" placeholder="热点,新闻,观点" />
   <label>案例质量分 0-10</label><input id="caseQuality" type="number" value="9" />
+  <label>为什么认可这篇案例</label><textarea id="caseReviewNote" placeholder="例如：标题克制但有点击理由，开头快速给出判断，事实边界清楚。"></textarea>
+  <label>希望学习的维度，英文逗号分隔；留空表示全部</label><input id="caseLearningFocus" placeholder="title_pattern,opening_hook,body_structure,tone_style,turning_point,cta_style,risk_rule" />
+  <label>来源授权状态</label><select id="caseRightsStatus"><option value="owned">自有</option><option value="authorized">已授权</option><option value="public_reference">公开参考</option><option value="unknown">未知</option></select>
   <label>案例正文 <span class="required">*</span></label><textarea id="caseContent" data-label="案例正文" required placeholder="把优秀文章或你认可的风格案例粘贴到这里。"></textarea>
   <button id="createCaseBtn" onclick="createCase(false)">保存案例</button>
   <button id="createCaseExtractBtn" onclick="createCase(true)">保存并提炼记忆</button>
@@ -321,7 +324,7 @@ SHELL = r"""
       if (["assistants","experts","cases","articles","memories","training"].includes(page)) await loadAssistants();
       if (page === "cases") await loadCases();
       if (page === "memories") await loadMemories();
-      if (page === "training") await loadTraining();
+      if (page === "training" && valueOf("trainingAssistantId")) await loadTraining();
       if (page === "trash") await loadTrash();
     }
 
@@ -567,9 +570,16 @@ SHELL = r"""
           platform: document.getElementById("casePlatform").value.trim() || "custom",
           script_tags: tags("caseTags"),
           quality_score: valueOf("caseQuality") ? Number(valueOf("caseQuality")) : null,
+          learning_focus: tags("caseLearningFocus"),
+          review_note: valueOf("caseReviewNote") || null,
+          rights_status: valueOf("caseRightsStatus") || "unknown",
         };
         const item = await request("/api/v1/cases", {method:"POST", body:JSON.stringify(payload)});
-        if (extract) await request(`/api/v1/cases/${item.id}/extract`, {method:"POST", body:"{}"});
+        if (extract) {
+          const extraction = await request(`/api/v1/cases/${item.id}/extract`, {method:"POST", body:"{}"});
+          const statusNode = document.getElementById("pageStatus");
+          if (statusNode) statusNode.textContent = `已提炼 ${extraction.memory_ids.length} 条候选记忆：${extraction.dimensions.join(", ")}`;
+        }
         await loadCases();
       }, extract ? "案例已保存，并已提炼候选记忆。" : "案例保存成功。");
     }
@@ -633,6 +643,9 @@ SHELL = r"""
         content_id: data.content_id,
         task_id: data.task_id,
         memory_ids: data.trace.memory_ids || [],
+        memory_plan: data.trace.memory_plan || {},
+        memory_dimensions: data.trace.memory_dimensions || {},
+        avoided_recent_strategies: data.trace.avoided_recent_strategies || [],
         search_result_ids: data.trace.search_result_ids || [],
         diversity_avoidance: data.trace.diversity_avoidance || {},
         diversity_fingerprint: data.trace.diversity_fingerprint || {},
@@ -711,7 +724,8 @@ SHELL = r"""
         const notes = (item.quality_notes || []).map(escapeHtml).join("；") || "";
         const dupes = (item.duplicate_warnings || []).map(w => `#${w.memory_id} ${w.reason}`).join("；") || "-";
         const conflicts = (item.conflict_warnings || []).map(w => `#${w.memory_id} ${w.reason}`).join("；") || "-";
-        const governance = quality ? `${quality}<p>${escapeHtml(item.impact_preview || "")}</p><p class="muted">${escapeHtml(notes)}</p><p class="muted">重复：${escapeHtml(dupes)}<br>冲突：${escapeHtml(conflicts)}</p>` : "";
+        const risks = (item.risk_warnings || []).map(escapeHtml).join("；") || "-";
+        const governance = quality ? `${quality}<p>${escapeHtml(item.impact_preview || "")}</p><p class="muted">${escapeHtml(notes)}</p><p class="muted">重复：${escapeHtml(dupes)}<br>冲突：${escapeHtml(conflicts)}<br>风险：${risks}</p>` : "";
         return `<div class="card"><strong>记忆 ID ${item.id} · ${escapeHtml(item.memory_type)} · ${escapeHtml(item.status)}</strong><p>${escapeHtml(item.content)}</p><p>助手：${item.assistant_id || "全局"} · 专家：${item.expert_id || "-"} · 层级：${escapeHtml(item.scope)} · 置信度：${item.confidence} · 证据数：${item.evidence_count}</p>${governance}${actions}</div>`;
       }).join("") || "<p class='muted'>暂无记忆。</p>";
     }
@@ -766,12 +780,18 @@ SHELL = r"""
       const repeatedTitles = (diversity.repeated_title_patterns || []).map(item => `<span class="badge">${escapeHtml(item.pattern)} × ${item.count}</span>`).join("") || "<span class='muted'>暂无重复标题模式。</span>";
       const repeatedOpenings = (diversity.repeated_opening_patterns || []).map(item => `<span class="badge">${escapeHtml(item.pattern)} × ${item.count}</span>`).join("") || "<span class='muted'>暂无重复开头模式。</span>";
       const structures = (diversity.common_structure_signatures || []).map(item => `<span class="badge">${escapeHtml(String(item[0]))}: ${item[1]}</span>`).join("") || "<span class='muted'>暂无结构统计。</span>";
+      const coverage = Object.entries(data.dimension_coverage || {}).map(([key,value]) => `<span class="badge">${escapeHtml(key)}: ${value}</span>`).join("") || "<span class='muted'>暂无已启用维度。</span>";
+      const effectiveness = (data.memory_effectiveness || []).map(item => `<div class="card"><strong>记忆 ${item.memory_id}</strong><p>使用 ${item.use_count} 次 · 好评 ${item.good_count} · 差评 ${item.bad_count} · 人工修改 ${item.edited_count}</p></div>`).join("") || "<p class='muted'>暂无记忆效果数据。</p>";
+      const recommendations = (data.training_recommendations || []).map(item => `<li>${escapeHtml(item)}</li>`).join("") || "<li>当前没有新的训练建议。</li>";
       node.innerHTML = `
         <div class="notice"><strong>${escapeHtml(data.assistant_name)}</strong> · ${escapeHtml(data.platform)} · 状态：${escapeHtml(data.status)} · 训练阶段：${escapeHtml(data.training_status)} · 训练分：${data.readiness_score}/100</div>
         <div class="stats">${stats}</div>
         <h3>已启用核心记忆</h3>${memories}
         <h3>最近生成</h3>${generations}
         <h3>记忆使用次数</h3><p>${usage}</p>
+        <h3>训练维度覆盖</h3><p>${coverage}</p>
+        <h3>记忆效果</h3>${effectiveness}
+        <h3>训练建议</h3><ul>${recommendations}</ul>
         <h3>去同质化观察</h3>
         <p>重复标题模式：${repeatedTitles}</p>
         <p>重复开头模式：${repeatedOpenings}</p>

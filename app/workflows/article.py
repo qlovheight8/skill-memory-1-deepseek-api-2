@@ -9,13 +9,13 @@ from app.database.models.assistant import WritingAssistant, WritingExpert
 from app.database.models.script import Script
 from app.database.repositories.assistants import AssistantRepository, ExpertRepository
 from app.database.repositories.generations import GenerationRepository
-from app.database.repositories.growth import GrowthRepository
 from app.database.repositories.retrieval import RetrievalRepository
 from app.database.repositories.scripts import ScriptRepository
 from app.llm.gateway import LLMGateway, LLMProviderError
 from app.llm.schemas import ChatMessage
 from app.schemas.generations import ArticleGenerationRequest, ArticleGenerationResponse
 from app.services.diversity_service import DiversityService
+from app.services.memory_selection import MemorySelectionService
 from app.services.search_service import SearchService
 from app.tools.web_search import DisabledSearchProvider, WebSearchProvider
 
@@ -150,12 +150,12 @@ class ArticleWorkflow:
         self._assistants = AssistantRepository(session)
         self._experts = ExpertRepository(session)
         self._generations = GenerationRepository(session)
-        self._growth = GrowthRepository(session)
         self._retrieval = RetrievalRepository(session)
         self._scripts = ScriptRepository(session)
         self._reviewer = ReviewerAgent()
         self._search_provider = search_provider or DisabledSearchProvider()
         self._diversity = DiversityService(session)
+        self._memory_selection = MemorySelectionService(session)
 
     async def run(self, request: ArticleGenerationRequest) -> ArticleGenerationResponse:
         assistant = self._get_assistant(request.assistant_id)
@@ -174,12 +174,11 @@ class ArticleWorkflow:
             assistant_id=assistant.id,
             expert_id=expert.id,
         )
-        active_memories = self._growth.active_memories(
+        memory_selection = self._memory_selection.select(
             assistant_id=assistant.id,
             expert_id=expert.id,
             topic=request.topic,
             content_type=request.source_type,
-            avoid_memory_ids=diversity_avoidance["recently_used_memory_ids"],
         )
         search_results = []
         warnings: list[str] = []
@@ -214,7 +213,10 @@ class ArticleWorkflow:
             "word_count": request.word_count,
             "source_type": request.source_type,
             "script_id": script.id if script else None,
-            "memory_ids": [item.id for item in active_memories],
+            "memory_ids": [item.id for item in memory_selection.items],
+            "memory_plan": memory_selection.memory_plan,
+            "memory_dimensions": memory_selection.memory_dimensions,
+            "avoided_recent_strategies": memory_selection.avoided_recent_strategies,
             "search_result_ids": [item.id for item in search_results],
             "diversity_avoidance": diversity_avoidance,
         }
@@ -245,7 +247,8 @@ class ArticleWorkflow:
                 request=request,
                 script=script,
                 public_materials=public_materials,
-                active_memories=[item.content for item in active_memories],
+                active_memories=memory_selection.prompt_memories,
+                memory_plan=memory_selection.memory_plan,
                 diversity_avoidance=diversity_avoidance,
                 search_context=[
                     {
@@ -337,6 +340,7 @@ class ArticleWorkflow:
         script: Script | None,
         public_materials: list[str],
         active_memories: list[str],
+        memory_plan: dict[str, dict[str, object]],
         diversity_avoidance: dict[str, object],
         search_context: list[dict[str, object]],
     ) -> ArticleDraft:
@@ -380,6 +384,7 @@ class ArticleWorkflow:
                 else None
             ),
             "active_memories": active_memories,
+            "memory_plan": memory_plan,
             "diversity_avoidance": diversity_avoidance,
             "search_context": search_context,
             "forbidden_rules": forbidden_rules,

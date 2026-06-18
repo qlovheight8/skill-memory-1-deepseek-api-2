@@ -30,12 +30,18 @@ def test_extracts_multi_dimension_case_training_memory() -> None:
 
     draft = CaseInsightExtractor().extract(case, assistant=assistant, expert=expert)
 
-    assert draft.memory_type == "expert_style"
+    assert draft.memory_type == "title_pattern"
     assert draft.confidence > 0.7
     assert draft.techniques
-    assert "标题套路" in draft.memory_content
-    assert "开头方式" in draft.memory_content
-    assert "专家画像约束" in draft.memory_content
+    assert {item.dimension for item in draft.memory_drafts} >= {
+        "title_pattern",
+        "opening_hook",
+        "body_structure",
+        "tone_style",
+    }
+    assert "标题策略" in draft.memory_content
+    assert "开头策略" in draft.memory_content
+    assert "专家画像" not in draft.memory_content
     assert draft.metadata["assistant_profile_used"] is True
     assert draft.metadata["expert_profile_used"] is True
 
@@ -50,7 +56,7 @@ def test_feedback_diff_becomes_low_confidence_candidate_preference() -> None:
 
     assert result is not None
     assert result.confidence < 0.6
-    assert "夸张" in result.content
+    assert "更短、更克制" in result.content
 
 
 def test_feedback_analyzer_creates_specific_memory_from_tags_comment_and_profiles() -> None:
@@ -68,7 +74,8 @@ def test_feedback_analyzer_creates_specific_memory_from_tags_comment_and_profile
     assert "明确" in result.content
     assert "层次" in result.content
     assert "以后开头先下判断" in result.content
-    assert "适用助手画像" in result.content
+    assert "适用助手画像" not in result.content
+    assert result.metadata["assistant_profile"] is not None
     assert result.confidence > 0.5
 
 
@@ -82,6 +89,6 @@ def test_bad_feedback_without_edit_stays_low_but_not_constant_when_tags_exist() 
     )
 
     assert result is not None
-    assert "标题更有信息量" in result.content
-    assert "补充更多事实" in result.content
-    assert result.confidence == 0.33
+    assert "标题不能缺少信息量" in result.content
+    assert "不要缺少必要事实" in result.content
+    assert result.confidence < 0.5

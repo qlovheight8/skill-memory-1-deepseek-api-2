@@ -20,6 +20,7 @@ def test_ui_subpages_are_separate_and_show_required_fields() -> None:
         assistants = client.get("/ui/assistants")
         articles = client.get("/ui/articles")
         memories = client.get("/ui/memories")
+        training = client.get("/ui/training")
         trash = client.get("/ui/trash")
 
     assert assistants.status_code == 200
@@ -36,6 +37,12 @@ def test_ui_subpages_are_separate_and_show_required_fields() -> None:
     assert "已启用记忆 active" in memories.text
     assert "已归档" in memories.text
     assert "status=active" in memories.text
+
+    assert training.status_code == 200
+    assert 'page === "training" && valueOf("trainingAssistantId")' in training.text
+    assert "训练维度覆盖" in training.text
+    assert "记忆效果" in training.text
+    assert "训练建议" in training.text
 
     assert trash.status_code == 200
     assert "回收站" in trash.text

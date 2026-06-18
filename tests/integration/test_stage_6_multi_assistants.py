@@ -147,8 +147,10 @@ def test_assistant_api_filters_cases_and_candidate_memories(tmp_path: Path) -> N
             extraction = client.post(f"/api/v1/cases/{case_id}/extract")
             assert extraction.status_code == 200
             memory_id = extraction.json()["memory_id"]
+            memory_ids = extraction.json()["memory_ids"]
             memories = client.get(f"/api/v1/memories?assistant_id={toutiao_id}").json()
-            assert [item["id"] for item in memories] == [memory_id]
+            assert memory_id == memory_ids[0]
+            assert {item["id"] for item in memories} == set(memory_ids)
 
         with Session(engine) as session:
             memory = session.scalar(select(MemoryItem).where(MemoryItem.id == memory_id))

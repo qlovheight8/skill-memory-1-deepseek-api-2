@@ -17,4 +17,5 @@ class FeedbackResponse(FeedbackCreate):
     id: int
     generated_content_id: int
     created_at: datetime
-
+    candidate_memory_ids: list[int] = Field(default_factory=list)
+    extracted_dimensions: list[str] = Field(default_factory=list)

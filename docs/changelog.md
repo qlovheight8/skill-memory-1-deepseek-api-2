@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.9.0 - Feeding Calibration And Controlled Growth
+
+- Split each fed case into independently reviewable candidate memories for title, opening,
+  structure, tone, turning point, CTA, and risk dimensions.
+- Added case learning focus, human review notes, and source rights status through reversible
+  migration `0010`.
+- Changed feedback learning so empty one-click praise creates no Memory, bad feedback without an
+  edit creates avoidance rules only, and edited drafts can create multiple dimension candidates.
+- Added balanced no-vector Memory selection with a six-item limit, prompt character budget,
+  dimension quotas, quality and evidence ranking, recent-use penalties, and strict assistant and
+  expert isolation.
+- Added generation strategy cards and trace fields for `memory_plan`, `memory_dimensions`, and
+  `avoided_recent_strategies`.
+- Added Memory effectiveness metrics, dimension coverage, low-effect detection, and training
+  recommendations to the assistant training panel.
+- Added prompt-injection and unknown-rights warnings to Memory governance.
+- Added regression coverage for multidimensional feeding, feedback calibration, strategy rotation,
+  effectiveness reporting, injection detection, and migration rollback.
+
 ## v1.8.0 - Memory Governance And Diversity Control
 
 - Added a Memory governance service and `/api/v1/admin/memories/governance` so candidate

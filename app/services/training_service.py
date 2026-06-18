@@ -1,19 +1,29 @@
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypedDict
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.database.models.assistant import WritingAssistant, WritingExpert
-from app.database.models.generation import GenerationTask
+from app.database.models.generation import ContentFeedback, GeneratedContent, GenerationTask
 from app.database.models.growth import MemoryItem, WritingCase
 from app.services.diversity_service import DiversityService
+from app.services.memory_scoring import memory_dimension
 
 
 @dataclass(frozen=True)
 class MemoryUsage:
     memory_id: int
     use_count: int
+
+
+class MemoryEffectiveness(TypedDict):
+    memory_id: int
+    use_count: int
+    good_count: int
+    bad_count: int
+    neutral_count: int
+    edited_count: int
 
 
 class TrainingService:
@@ -30,6 +40,8 @@ class TrainingService:
         memory_counts = self._memory_counts(assistant_id)
         recent_tasks = self._recent_tasks(assistant_id)
         memory_usage = self._memory_usage(assistant_id)
+        effectiveness = self._memory_effectiveness(assistant_id)
+        dimension_coverage = self._dimension_coverage(assistant_id)
         readiness_score = self._readiness_score(
             case_count=case_count,
             active_memories=memory_counts.get("active", 0),
@@ -67,6 +79,19 @@ class TrainingService:
                 for item in memory_usage[:10]
             ],
             "diversity": DiversityService(self._session).assistant_diversity_summary(assistant_id),
+            "dimension_coverage": dimension_coverage,
+            "memory_effectiveness": effectiveness,
+            "low_effect_memories": [
+                item["memory_id"]
+                for item in effectiveness
+                if item["use_count"] >= 2 and item["bad_count"] > item["good_count"]
+            ],
+            "training_recommendations": self._training_recommendations(
+                case_count=case_count,
+                active_memory_count=memory_counts.get("active", 0),
+                dimension_coverage=dimension_coverage,
+                effectiveness=effectiveness,
+            ),
         }
 
     def _count(self, model: type[Any], *conditions: Any) -> int:
@@ -145,6 +170,107 @@ class TrainingService:
             MemoryUsage(memory_id=memory_id, use_count=count)
             for memory_id, count in sorted(usage.items(), key=lambda item: (-item[1], item[0]))
         ]
+
+    def _memory_effectiveness(self, assistant_id: int) -> list[MemoryEffectiveness]:
+        metrics: dict[int, dict[str, int]] = {}
+        tasks = list(
+            self._session.scalars(
+                select(GenerationTask).where(GenerationTask.assistant_id == assistant_id)
+            )
+        )
+        for task in tasks:
+            memory_ids = self._trace_memory_ids(task.trace)
+            if not memory_ids:
+                continue
+            contents = list(
+                self._session.scalars(
+                    select(GeneratedContent).where(GeneratedContent.task_id == task.id)
+                )
+            )
+            feedback_rows: list[ContentFeedback] = []
+            for content in contents:
+                feedback_rows.extend(
+                    self._session.scalars(
+                        select(ContentFeedback).where(
+                            ContentFeedback.generated_content_id == content.id
+                        )
+                    )
+                )
+            for memory_id in memory_ids:
+                item = metrics.setdefault(
+                    memory_id,
+                    {
+                        "use_count": 0,
+                        "good_count": 0,
+                        "bad_count": 0,
+                        "neutral_count": 0,
+                        "edited_count": 0,
+                    },
+                )
+                item["use_count"] += 1
+                for feedback in feedback_rows:
+                    key = f"{feedback.rating}_count"
+                    if key in item:
+                        item[key] += 1
+                    if feedback.edited_content:
+                        item["edited_count"] += 1
+        result: list[MemoryEffectiveness] = []
+        for memory_id, values in sorted(
+            metrics.items(),
+            key=lambda pair: (-pair[1]["use_count"], pair[0]),
+        ):
+            result.append(
+                MemoryEffectiveness(
+                    memory_id=memory_id,
+                    use_count=values["use_count"],
+                    good_count=values["good_count"],
+                    bad_count=values["bad_count"],
+                    neutral_count=values["neutral_count"],
+                    edited_count=values["edited_count"],
+                )
+            )
+        return result
+
+    def _dimension_coverage(self, assistant_id: int) -> dict[str, int]:
+        memories = self._session.scalars(
+            select(MemoryItem).where(
+                MemoryItem.assistant_id == assistant_id,
+                MemoryItem.status == "active",
+            )
+        )
+        result: dict[str, int] = {}
+        for memory in memories:
+            dimension = memory_dimension(
+                memory.memory_type,
+                memory.metadata_json,
+                memory.content,
+            )
+            result[dimension] = result.get(dimension, 0) + 1
+        return result
+
+    def _training_recommendations(
+        self,
+        *,
+        case_count: int,
+        active_memory_count: int,
+        dimension_coverage: dict[str, int],
+        effectiveness: list[MemoryEffectiveness],
+    ) -> list[str]:
+        recommendations: list[str] = []
+        if case_count < 3:
+            recommendations.append("先为每个专家投喂至少 3 篇高质量案例。")
+        if active_memory_count == 0:
+            recommendations.append("当前没有已启用记忆，请审核并批准可复用规则。")
+        required = ("title_pattern", "opening_hook", "body_structure", "tone_style", "cta_style")
+        missing = [dimension for dimension in required if not dimension_coverage.get(dimension)]
+        if missing:
+            recommendations.append(f"训练维度仍有缺口：{', '.join(missing)}。")
+        if any(
+            item["use_count"] >= 2 and item["bad_count"] > item["good_count"]
+            for item in effectiveness
+        ):
+            recommendations.append("存在低效记忆，建议人工检查并停用或调整。")
+        return recommendations
 
     def _trace_memory_ids(self, trace: object) -> list[int]:
         if not isinstance(trace, dict):

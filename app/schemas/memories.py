@@ -74,6 +74,7 @@ class MemoryGovernanceResponse(BaseModel):
     quality_notes: list[str]
     duplicate_warnings: list[GovernanceWarningResponse]
     conflict_warnings: list[GovernanceWarningResponse]
+    risk_warnings: list[str]
     impact_preview: str
     suggested_action: str
     created_at: datetime

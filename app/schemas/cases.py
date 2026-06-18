@@ -4,6 +4,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 CaseStatus = Literal["active", "disabled", "archived", "deleted"]
+MemoryDimension = Literal[
+    "title_pattern",
+    "opening_hook",
+    "body_structure",
+    "tone_style",
+    "turning_point",
+    "cta_style",
+    "risk_rule",
+]
+RightsStatus = Literal["owned", "authorized", "public_reference", "unknown"]
 
 
 class CaseCreate(BaseModel):
@@ -17,6 +27,9 @@ class CaseCreate(BaseModel):
     source_type: str = "manual"
     source_url: str | None = None
     quality_score: float | None = Field(default=None, ge=0, le=10)
+    learning_focus: list[MemoryDimension] = Field(default_factory=list)
+    review_note: str | None = None
+    rights_status: RightsStatus = "unknown"
     status: CaseStatus = "active"
 
 
@@ -53,4 +66,6 @@ class CaseExtractionResponse(BaseModel):
     case_id: int
     insight: CaseInsightResponse
     memory_id: int
+    memory_ids: list[int]
+    dimensions: list[MemoryDimension]
     memory_status: str

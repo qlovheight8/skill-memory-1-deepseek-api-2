@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database.models.growth import MemoryItem
+from app.services.memory_scoring import memory_quality_score
 
 
 @dataclass(frozen=True)
@@ -56,11 +57,13 @@ class MemoryGovernanceService:
         duplicate_warnings = self._duplicate_warnings(memory, comparable)
         conflict_warnings = self._conflict_warnings(memory, comparable)
         quality_score, quality_notes = self._quality(memory)
+        risk_warnings = self._risk_warnings(memory)
         suggested_action = self._suggested_action(
             memory,
             quality_score=quality_score,
             duplicate_warnings=duplicate_warnings,
             conflict_warnings=conflict_warnings,
+            risk_warnings=risk_warnings,
         )
         return {
             "id": memory.id,
@@ -77,6 +80,7 @@ class MemoryGovernanceService:
             "quality_notes": quality_notes,
             "duplicate_warnings": [warning.__dict__ for warning in duplicate_warnings],
             "conflict_warnings": [warning.__dict__ for warning in conflict_warnings],
+            "risk_warnings": risk_warnings,
             "impact_preview": self._impact_preview(memory),
             "suggested_action": suggested_action,
             "created_at": memory.created_at,
@@ -84,34 +88,13 @@ class MemoryGovernanceService:
         }
 
     def _quality(self, memory: MemoryItem) -> tuple[int, list[str]]:
-        score = 20
-        notes: list[str] = []
-        content = memory.content.strip()
-        if len(content) >= 24:
-            score += 15
-        else:
-            notes.append("内容偏短，建议补成可执行规则。")
-        if len(content) >= 80:
-            score += 10
-        if memory.evidence_count >= 2:
-            score += 15
-        else:
-            notes.append("证据数较少，批准前建议人工确认。")
-        if memory.confidence >= 0.6:
-            score += 10
-        dimensions = self._dimensions(memory)
-        if dimensions:
-            score += min(20, len(dimensions) * 5)
-        else:
-            notes.append("缺少标题、开头、结构、语气、结尾或禁忌等明确维度。")
-        if self._has_action_signal(content):
-            score += 10
-        else:
-            notes.append("表达较泛，建议改成“应该如何写/避免什么”。")
-        if self._has_generic_signal(content):
-            score -= 10
-            notes.append("存在泛化倾向，容易让文风变窄或变同质。")
-        return max(0, min(100, score)), notes
+        return memory_quality_score(
+            content=memory.content,
+            confidence=memory.confidence,
+            evidence_count=memory.evidence_count,
+            memory_type=memory.memory_type,
+            metadata=memory.metadata_json,
+        )
 
     def _duplicate_warnings(
         self,
@@ -191,7 +174,10 @@ class MemoryGovernanceService:
         quality_score: int,
         duplicate_warnings: list[GovernanceWarning],
         conflict_warnings: list[GovernanceWarning],
+        risk_warnings: list[str],
     ) -> str:
+        if risk_warnings:
+            return "review_risk"
         if any(item.severity == "high" for item in duplicate_warnings):
             return "merge"
         if conflict_warnings:
@@ -201,6 +187,14 @@ class MemoryGovernanceService:
         if memory.status == "candidate":
             return "approve_after_review"
         return "monitor"
+
+    def _risk_warnings(self, memory: MemoryItem) -> list[str]:
+        warnings: list[str] = []
+        if memory.metadata_json.get("prompt_injection_detected"):
+            warnings.append("来源包含疑似提示注入内容，审批时只能保留写作规律，不能保留指令。")
+        if memory.metadata_json.get("rights_status") == "unknown":
+            warnings.append("来源授权状态未知，不建议复刻具体表达。")
+        return warnings
 
     def _tokens(self, value: str) -> list[str]:
         normalized = re.sub(r"[^\w\u4e00-\u9fff]+", " ", value.lower())

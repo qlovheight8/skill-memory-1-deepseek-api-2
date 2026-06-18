@@ -43,7 +43,7 @@ def create_feedback(
         else None
     )
     feedback = repository.add_feedback(content_id, payload)
-    preference = FeedbackAnalyzer().analyze(
+    preferences = FeedbackAnalyzer().analyze_dimensions(
         original_content=content.content,
         edited_content=payload.edited_content,
         rating=payload.rating,
@@ -52,25 +52,32 @@ def create_feedback(
         assistant_profile=_assistant_profile(assistant),
         expert_profile=_expert_profile(expert),
     )
-    if preference:
+    candidate_memories = []
+    if preferences:
         memory_scope = "expert" if content.task.writing_expert_id else "assistant"
-        memory_type = "expert_style" if content.task.writing_expert_id else "store_preference"
-        GrowthRepository(db).create_memory(
-            memory_type=memory_type,
-            content=preference.content,
-            confidence=preference.confidence,
-            metadata_json={
-                **preference.metadata,
-                "writing_expert_id": content.task.writing_expert_id,
-                "memory_scope": memory_scope,
-            },
-            evidence_type="feedback_diff",
-            evidence_id=feedback.id,
-            assistant_id=content.task.assistant_id,
-            expert_id=content.task.writing_expert_id,
-            scope=memory_scope,
-            note="Candidate memory extracted from feedback; it is not activated automatically.",
-        )
+        candidate_memories = [
+            GrowthRepository(db).create_memory(
+                memory_type=preference.dimension,
+                content=preference.content,
+                confidence=preference.confidence,
+                metadata_json={
+                    **preference.metadata,
+                    "writing_expert_id": content.task.writing_expert_id,
+                    "memory_scope": memory_scope,
+                    "dimension": preference.dimension,
+                },
+                evidence_type="feedback_diff",
+                evidence_id=feedback.id,
+                assistant_id=content.task.assistant_id,
+                expert_id=content.task.writing_expert_id,
+                scope=memory_scope,
+                note=(
+                    f"Candidate {preference.dimension} memory extracted from feedback; "
+                    "it is not activated automatically."
+                ),
+            )
+            for preference in preferences
+        ]
     repository.add_style_signal(
         generated_content_id=content.id,
         assistant_id=content.task.assistant_id,
@@ -85,7 +92,12 @@ def create_feedback(
         },
         writing_expert_id=content.task.writing_expert_id,
     )
-    return FeedbackResponse.model_validate(feedback)
+    return FeedbackResponse.model_validate(feedback).model_copy(
+        update={
+            "candidate_memory_ids": [item.id for item in candidate_memories],
+            "extracted_dimensions": [item.dimension for item in preferences],
+        }
+    )
 
 
 def _assistant_profile(assistant: object | None) -> str | None:
